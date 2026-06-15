@@ -13,6 +13,7 @@ producción** y, de ahí, a una **arquitectura de servicios** real.
 - Cada módulo cierra con un **quiz**, y hay un **examen final** acumulativo.
 
 ## Módulos
+- 📘 M0 — Punto de partida: teoría (backend, HTTP, API, JSON) + Java desde cero (tipos, control de flujo, colecciones, OOP, Java moderno, Maven) — guía completa
 - 🟢 M1 — Task API (fundamentos, CORS) — guía completa + arquitectura
 - 🟡 M2 — Sistema de Reservas (JPA, N+1, transacciones) — guía completa
 - 🔵 M3 — E-commerce backend (Security, JWT, roles) — outline

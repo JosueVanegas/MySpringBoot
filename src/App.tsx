@@ -18,6 +18,7 @@ const UNIT_COLORS = [
 ];
 
 function unitColor(moduleNumber: number) {
+  if (moduleNumber === 0) return "#ff5fa2"; // módulo de fundamentos
   return UNIT_COLORS[(moduleNumber - 1) % UNIT_COLORS.length];
 }
 
@@ -158,6 +159,8 @@ export default function App() {
       ? "Examen final"
       : view === PROJECTS_VIEW
       ? "Con qué acabas"
+      : plan[view].module === 0
+      ? "Empieza aquí"
       : `Módulo ${plan[view].module}`;
   const navSub =
     view === EXAM_VIEW
@@ -179,7 +182,7 @@ export default function App() {
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-xs font-extrabold uppercase tracking-[0.2em] opacity-80">
-                Módulo {mod.module}
+                {mod.module === 0 ? "Empieza aquí" : `Módulo ${mod.module}`}
               </div>
               <h2 className="mt-0.5 text-lg font-black leading-tight sm:text-xl">
                 {mod.title}
@@ -221,7 +224,7 @@ export default function App() {
             aria-hidden
           />
           <div className="space-y-3">
-            {mod.lessons.map((l) => (
+            {mod.lessons.map((l, i) => (
               <LessonCard
                 key={l.id}
                 data={l}
@@ -231,6 +234,7 @@ export default function App() {
                 onNote={(v) => setNote(l.id, v)}
                 firstFlags={firstFlagsByLesson[l.id] ?? []}
                 accent={accent}
+                num={i + 1}
               />
             ))}
           </div>
@@ -254,10 +258,10 @@ export default function App() {
           Spring Boot <span className="text-spring">por proyectos</span>
         </h1>
         <p className="mt-3 max-w-xl text-base leading-relaxed text-mute">
-          {TOTAL_LESSONS} lecciones, 6 proyectos. Del primer endpoint al monolito
-          modular endurecido para producción y, de ahí, a una arquitectura de
-          servicios. Avanza paso a paso: toca el círculo de una lección para
-          completarla.
+          {TOTAL_LESSONS} lecciones. Desde cero: empiezas con la teoría y los
+          fundamentos de Java (Módulo 📘) y llegas hasta una arquitectura de
+          servicios, pasando por 6 proyectos reales. Avanza paso a paso: toca el
+          círculo de una lección para completarla.
         </p>
       </header>
 
@@ -327,8 +331,8 @@ export default function App() {
                   }
                   title={mod.title}
                 >
-                  M{mod.module}
-                  {allDone && <span>{isActive ? "✓" : "✓"}</span>}
+                  {mod.module === 0 ? "📘" : `M${mod.module}`}
+                  {allDone && <span>✓</span>}
                 </button>
               );
             })}

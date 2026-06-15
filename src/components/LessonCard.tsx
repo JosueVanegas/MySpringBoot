@@ -119,6 +119,8 @@ interface Props {
   // para cada step, si su concepto aparece por primera vez en todo el bootcamp
   firstFlags: boolean[];
   accent: string;
+  // número de la lección dentro de su módulo (1, 2, 3...)
+  num: number;
 }
 
 export function LessonCard({
@@ -129,6 +131,7 @@ export function LessonCard({
   onNote,
   firstFlags,
   accent,
+  num,
 }: Props) {
   const [open, setOpen] = useState(false);
   const guided = !!data.steps;
@@ -154,7 +157,7 @@ export function LessonCard({
         {done ? (
           <span className="pop text-2xl font-black leading-none">✓</span>
         ) : (
-          <span className="text-xl font-black leading-none">{data.id}</span>
+          <span className="text-xl font-black leading-none">{num}</span>
         )}
       </button>
 

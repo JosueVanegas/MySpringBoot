@@ -50,6 +50,912 @@ export interface Module {
 
 export const plan: Module[] = [
   {
+    module: 0,
+    title: "Punto de partida · teoría y Java desde cero",
+    guided: true,
+    project: {
+      name: "Bases antes de programar",
+      desc: "Antes de tocar Spring, entiendes el terreno: qué es un backend, cómo hablan cliente y servidor, y los fundamentos de Java (tipos, control de flujo, colecciones, programación orientada a objetos y Java moderno). No es un proyecto que despliegas: es la base sin la que todo lo demás se vuelve copiar y pegar. Tómatelo con calma; aquí no hay prisa.",
+      stack: "Teoría · Java 21 · OOP · Maven · de cero a entender el Módulo 1",
+    },
+    lessons: [
+      {
+        id: 101,
+        title: "¿Qué es el backend y una API?",
+        build:
+          "El mapa mental antes de programar: dónde encaja un backend, cómo se comunica con el frontend por HTTP, qué es una API REST y en qué formato viajan los datos (JSON). Sin esto, el resto del bootcamp serían recetas sin contexto.",
+        steps: [
+          {
+            title: "El backend en una frase",
+            conceptId: "backend",
+            text: "Todo lo que construirás en el bootcamp es un backend: el lado servidor que recibe peticiones, aplica reglas y guarda/lee datos. No tiene pantalla; expone una API.",
+          },
+          {
+            title: "Cómo hablan cliente y servidor: HTTP",
+            conceptId: "http",
+            text: "El cliente pide con un verbo + una ruta; el servidor responde con datos y un código de estado. Así se ve una conversación típica:",
+            code: {
+              lang: "text",
+              content: `GET    /api/tasks       -> lista tareas      (200 OK)
+POST   /api/tasks       -> crea una tarea     (201 Created)
+GET    /api/tasks/99    -> no existe          (404 Not Found)
+DELETE /api/tasks/1     -> borra la tarea 1   (204 No Content)`,
+            },
+          },
+          {
+            title: "Qué es una API REST",
+            conceptId: "api-rest-basic",
+            text: "Tu backend expone endpoints (URL + verbo) organizados por recurso. Eso es una API REST, y es lo que construyes en cada módulo guiado.",
+          },
+          {
+            title: "JSON: el formato de los datos",
+            conceptId: "json",
+            text: "Los datos viajan como JSON. Spring lo convierte solo a/desde objetos Java, pero tienes que reconocerlo:",
+            code: {
+              lang: "json",
+              content: `{
+  "id": 1,
+  "title": "Aprender Java",
+  "status": "TODO"
+}`,
+            },
+          },
+        ],
+        checkpoint: {
+          text: "Sabrías explicar con tus palabras: ¿qué hace un backend? ¿qué es un endpoint y un verbo HTTP? ¿qué devuelve un 404? ¿en qué formato viajan los datos? Si sí, ya tienes el mapa.",
+        },
+        goal: "Entender qué vas a construir y con qué vocabulario",
+      },
+      {
+        id: 102,
+        title: "¿Qué es Java y cómo se ejecuta?",
+        build:
+          "Entiendes el lenguaje que vas a usar: qué es Java, por qué lo piden tanto las empresas, y la diferencia entre compilar y ejecutar (JDK / JVM). Acabas con Java instalado y comprobado.",
+        steps: [
+          {
+            title: "Qué es Java (y por qué importa)",
+            conceptId: "java-lang",
+            text: "Lenguaje tipado, compilado y orientado a objetos. Robusto y con un ecosistema gigante: por eso domina el backend empresarial.",
+          },
+          {
+            title: "JDK, JVM y JRE",
+            conceptId: "jvm-jdk",
+            text: "Instalas un JDK (versión 21) para desarrollar. Dentro va la JVM, que ejecuta tu código compilado en cualquier sistema operativo.",
+          },
+          {
+            title: "Compilar vs ejecutar",
+            conceptId: "how-java-runs",
+            text: "Tu .java se compila a bytecode (.class) y la JVM lo ejecuta. Ese paso de compilación es el que caza los errores de tipos antes de arrancar.",
+          },
+          {
+            title: "Comprueba tu instalación",
+            text: "Instala un JDK 21 (Temurin/Adoptium es una opción gratuita y estándar) y verifica en la terminal:",
+            code: {
+              lang: "bash",
+              content: `java -version
+# debería mostrar algo como: openjdk version "21.x"
+# si no aparece, instala un JDK 21 y reinicia la terminal`,
+            },
+          },
+        ],
+        checkpoint: {
+          text: "java -version muestra la versión 21. Sabes explicar qué es la JVM y por qué Java es 'compilado'. Listo para escribir tu primer programa.",
+        },
+        goal: "Java instalado y claro cómo se ejecuta",
+        recruiter: "Qué es la JVM y por qué 'compila una vez, corre en cualquier sitio'",
+      },
+      {
+        id: 103,
+        title: "Tu primer programa Java",
+        build:
+          "Escribes y ejecutas tu primer programa: entiendes la estructura mínima de una clase, el método main (el punto de entrada) y cómo se organiza el código en paquetes.",
+        steps: [
+          {
+            title: "El método main",
+            conceptId: "main-method",
+            text: "Todo programa arranca en main. Crea un archivo Main.java con esto y ejecútalo desde tu IDE:",
+            code: {
+              lang: "java",
+              content: `package com.tuempresa.fundamentos;
+
+public class Main {
+    public static void main(String[] args) {
+        System.out.println("¡Hola, Java!");
+    }
+}`,
+            },
+          },
+          {
+            title: "Paquetes e imports",
+            conceptId: "package-import",
+            text: "La primera línea (package) dice a qué carpeta lógica pertenece la clase. Para usar clases de otros paquetes, las importas:",
+            code: {
+              lang: "java",
+              content: `package com.tuempresa.fundamentos;   // a qué paquete pertenece
+
+import java.util.List;               // traes una clase de otro paquete
+
+public class Demo {
+    // ...
+}`,
+            },
+            why: "En el Módulo 1 organizarás todo POR FEATURE en paquetes (task/, exception/...). Esto es la base de esa estructura.",
+          },
+        ],
+        checkpoint: {
+          text: "Ejecutas Main y ves '¡Hola, Java!' en la consola. Entiendes que la JVM buscó tu main y lo ejecutó. Acabas de correr tu primer programa Java.",
+        },
+        goal: "Primer programa corriendo y estructura básica clara",
+        isNew: true,
+      },
+      {
+        id: 104,
+        title: "Variables y tipos",
+        build:
+          "Aprendes a guardar datos: declarar variables con su tipo, los tipos primitivos básicos y la diferencia entre primitivos y objetos (referencias).",
+        steps: [
+          {
+            title: "Declarar variables con tipo",
+            conceptId: "variables-types",
+            code: {
+              lang: "java",
+              content: `int edad = 30;             // entero
+double precio = 9.99;      // decimal
+boolean activo = true;     // verdadero / falso
+char inicial = 'A';        // un carácter
+String nombre = "Ana";     // texto (es un objeto)
+
+var ciudad = "Madrid";     // el tipo se deduce: String`,
+            },
+          },
+          {
+            title: "Primitivos vs referencias",
+            conceptId: "primitives-vs-reference",
+            code: {
+              lang: "java",
+              content: `int a = 5;          // primitivo: guarda el valor 5 directamente
+Integer b = 5;      // objeto: la versión "envoltorio" de int
+String s = "hola";  // objeto: la variable apunta al texto en memoria`,
+            },
+            why: "Esta distinción explica por qué comparar Strings con == falla (lo ves en la próxima lección).",
+          },
+        ],
+        checkpoint: {
+          text: "Declaras variables de cada tipo y las imprimes con System.out.println. Entiendes que int es un valor y String es un objeto. El compilador te marca si mezclas tipos incompatibles.",
+        },
+        goal: "Guardar datos con el tipo correcto",
+      },
+      {
+        id: 105,
+        title: "Operadores y Strings",
+        build:
+          "Operas con tus datos (aritmética, comparaciones, lógica) y manejas texto. Aquí cae el error nº1 del que viene de JS: comparar objetos con == en vez de .equals().",
+        steps: [
+          {
+            title: "Operadores (y la trampa del ==)",
+            conceptId: "operators",
+            code: {
+              lang: "java",
+              content: `int suma = 2 + 3;              // 5
+boolean mayor = 10 > 4;        // true
+boolean ambas = true && false; // false  (&& = y, || = o, ! = no)
+
+// comparar OBJETOS (como String):
+String x = "hola";
+String y = "hola";
+x == y;          // ⚠️ compara referencias, NO fiable
+x.equals(y);     // ✅ compara el contenido -> true`,
+            },
+          },
+          {
+            title: "Trabajar con texto",
+            conceptId: "strings",
+            code: {
+              lang: "java",
+              content: `String t = "Spring Boot";
+t.length();          // 11
+t.toUpperCase();     // "SPRING BOOT"
+t.contains("Boot");  // true
+t.substring(0, 6);   // "Spring"
+t.isBlank();         // false`,
+            },
+          },
+        ],
+        checkpoint: {
+          text: "Compruebas en código que \"hola\" == \"hola\" no es de fiar y que .equals() sí. Usas 3-4 métodos de String. Ese reflejo (== vs equals) te ahorrará bugs toda la carrera.",
+        },
+        goal: "Operar con datos y texto sin caer en la trampa del ==",
+        recruiter: "Diferencia entre == y .equals() en Java",
+      },
+      {
+        id: 106,
+        title: "Control de flujo (if / switch)",
+        build:
+          "Haces que tu programa tome decisiones con if/else y con el switch moderno como expresión.",
+        steps: [
+          {
+            title: "Decidir con if y switch",
+            conceptId: "control-flow",
+            code: {
+              lang: "java",
+              content: `int nota = 7;
+
+if (nota >= 9)       System.out.println("Sobresaliente");
+else if (nota >= 5)  System.out.println("Aprobado");
+else                 System.out.println("Suspenso");
+
+// switch moderno: una expresión que DEVUELVE un valor
+int dia = 3;
+String nombre = switch (dia) {
+    case 1 -> "Lunes";
+    case 2 -> "Martes";
+    case 3 -> "Miércoles";
+    default -> "Otro";
+};`,
+            },
+            why: "Las condiciones deben ser boolean de verdad: en Java no existen los 'truthy/falsy' de JS.",
+          },
+        ],
+        checkpoint: {
+          text: "Escribes un if/else que clasifica una nota y un switch que traduce un número a texto. Entiendes que la condición tiene que ser boolean.",
+        },
+        goal: "Tomar decisiones en el código",
+      },
+      {
+        id: 107,
+        title: "Bucles",
+        build:
+          "Repites trabajo con for, while y, sobre todo, el for-each para recorrer colecciones.",
+        steps: [
+          {
+            title: "for, while y for-each",
+            conceptId: "loops",
+            code: {
+              lang: "java",
+              content: `// for clásico
+for (int i = 0; i < 3; i++) {
+    System.out.println("Vuelta " + i);
+}
+
+// while: repite mientras se cumpla la condición
+int n = 3;
+while (n > 0) { n--; }
+
+// for-each: recorrer una lista sin índice
+List<String> nombres = List.of("Ana", "Luis");
+for (String nombre : nombres) {
+    System.out.println(nombre);
+}`,
+            },
+            why: "Más adelante reemplazarás muchos bucles por Streams (.stream().map()...), pero el for-each sigue siendo el pan de cada día.",
+          },
+        ],
+        checkpoint: {
+          text: "Recorres una lista con for-each e imprimes cada elemento. Sabes cuándo usar for clásico (con índice) y cuándo for-each (recorrer).",
+        },
+        goal: "Repetir trabajo y recorrer colecciones",
+      },
+      {
+        id: 108,
+        title: "Métodos",
+        build:
+          "Encapsulas comportamiento en métodos: funciones con tipo de retorno y parámetros tipados, la pieza con la que construirás services y controllers.",
+        steps: [
+          {
+            title: "Definir y usar métodos",
+            conceptId: "methods",
+            code: {
+              lang: "java",
+              content: `public class Calculadora {
+
+    int sumar(int a, int b) {       // devuelve un int
+        return a + b;
+    }
+
+    void saludar(String nombre) {   // void = no devuelve nada
+        System.out.println("Hola, " + nombre);
+    }
+}
+
+// usarlos:
+Calculadora c = new Calculadora();
+int total = c.sumar(2, 3);   // 5
+c.saludar("Ana");`,
+            },
+          },
+        ],
+        checkpoint: {
+          text: "Creas una clase con un método que devuelve un valor y otro void. Los llamas desde main. Entiendes la firma: tipo de retorno, nombre y parámetros.",
+        },
+        goal: "Agrupar comportamiento en métodos reutilizables",
+      },
+      {
+        id: 109,
+        title: "Arrays y colecciones",
+        build:
+          "Manejas conjuntos de datos: arrays (tamaño fijo) y, sobre todo, las colecciones que usarás de verdad: List, Map y Set.",
+        steps: [
+          {
+            title: "Arrays (tamaño fijo)",
+            conceptId: "arrays",
+            code: {
+              lang: "java",
+              content: `int[] numeros = {10, 20, 30};
+numeros[0];        // 10
+numeros.length;    // 3`,
+            },
+          },
+          {
+            title: "Colecciones: List, Map, Set",
+            conceptId: "collections",
+            code: {
+              lang: "java",
+              content: `// List: lista ordenada que crece
+List<String> tareas = new ArrayList<>();
+tareas.add("Estudiar");
+tareas.get(0);          // "Estudiar"
+tareas.size();          // 1
+
+// Map: pares clave -> valor
+Map<String, Integer> stock = new HashMap<>();
+stock.put("manzanas", 5);
+stock.get("manzanas");  // 5
+
+// Set: sin duplicados
+Set<String> roles = new HashSet<>();
+roles.add("ADMIN");
+roles.add("ADMIN");     // se ignora, ya estaba`,
+            },
+            why: "List<Task> aparecerá en CADA service del bootcamp. El <T> es un genérico: lo ves en la lección de Java moderno.",
+          },
+        ],
+        checkpoint: {
+          text: "Creas una List y la recorres, un Map y recuperas un valor por su clave, y un Set donde un duplicado se ignora. Estas tres estructuras te acompañan todo el bootcamp.",
+        },
+        goal: "Guardar y recuperar conjuntos de datos",
+        isNew: true,
+      },
+      {
+        id: 110,
+        title: "Clases y objetos (empieza la OOP)",
+        build:
+          "El salto a la programación orientada a objetos: una clase es un molde con datos (estado) y métodos (comportamiento); los objetos son instancias concretas creadas con new.",
+        steps: [
+          {
+            title: "Molde (clase) e instancia (objeto)",
+            conceptId: "class-object",
+            code: {
+              lang: "java",
+              content: `// la CLASE: el molde
+public class Task {
+    String title;          // estado (datos)
+    boolean done;
+
+    void complete() {      // comportamiento
+        this.done = true;
+    }
+}
+
+// crear OBJETOS con new
+Task t1 = new Task();
+t1.title = "Aprender OOP";
+t1.complete();             // ahora t1.done == true`,
+            },
+            why: "En el Módulo 1, tu primera @Entity (Task) será exactamente una clase como esta, con anotaciones encima.",
+          },
+        ],
+        checkpoint: {
+          text: "Defines una clase con campos y un método, creas dos objetos distintos con new y compruebas que cada uno tiene su propio estado. Acabas de hacer tu primera OOP.",
+        },
+        goal: "Modelar cosas como clases y crear objetos",
+      },
+      {
+        id: 111,
+        title: "Encapsulación y constructores",
+        build:
+          "Proteges el estado de tus objetos: campos privados, acceso controlado con getters/setters y modificadores de acceso, e inicialización con constructores.",
+        steps: [
+          {
+            title: "Campos privados + getters/setters",
+            conceptId: "encapsulation",
+            code: {
+              lang: "java",
+              content: `public class Task {
+    private String title;     // privado: nadie lo toca directo
+    private boolean done;
+
+    public String getTitle() { return title; }   // getter
+
+    public void setTitle(String title) {          // setter con validación
+        if (title == null || title.isBlank())
+            throw new IllegalArgumentException("título vacío");
+        this.title = title;
+    }
+}`,
+            },
+          },
+          {
+            title: "Quién ve qué: modificadores de acceso",
+            conceptId: "access-modifiers",
+            text: "private (solo la clase), public (todos), protected (clase + hijas), y sin modificador (mismo paquete). Regla: campos private, API pública public.",
+          },
+          {
+            title: "Inicializar con un constructor",
+            conceptId: "constructors",
+            code: {
+              lang: "java",
+              content: `public class Task {
+    private String title;
+
+    public Task(String title) {     // se ejecuta al hacer new
+        this.title = title;
+    }
+}
+
+Task t = new Task("Estudiar");      // crea un objeto ya válido`,
+            },
+            why: "En el bootcamp, Lombok generará getters, setters y constructores por ti con @Getter/@Setter/@RequiredArgsConstructor. Pero primero hay que entender qué genera.",
+          },
+        ],
+        checkpoint: {
+          text: "Conviertes los campos de Task en private, añades getter/setter con validación y un constructor. Compruebas que ya no puedes poner un título vacío. Eso es encapsulación.",
+        },
+        goal: "Proteger el estado interno de tus objetos",
+        recruiter: "Por qué los campos van private y se accede por getters/setters",
+      },
+      {
+        id: 112,
+        title: "Herencia y polimorfismo",
+        build:
+          "Reutilizas código con herencia (una clase hija extiende a una padre) y aprovechas el polimorfismo: tratar objetos distintos por su tipo común y que cada uno responda a su manera.",
+        steps: [
+          {
+            title: "Herencia: reutilizar de una clase padre",
+            conceptId: "inheritance",
+            code: {
+              lang: "java",
+              content: `public class User {
+    protected String email;
+    public void login() { System.out.println("login"); }
+}
+
+public class Admin extends User {   // Admin ES un User
+    public void banUser() { System.out.println("ban"); }
+}
+
+Admin a = new Admin();
+a.login();     // heredado de User
+a.banUser();   // propio de Admin`,
+            },
+          },
+          {
+            title: "Polimorfismo: el mismo método, distinta respuesta",
+            conceptId: "polymorphism",
+            code: {
+              lang: "java",
+              content: `public class Animal { String sonido() { return "..."; } }
+public class Dog extends Animal { String sonido() { return "Guau"; } }
+public class Cat extends Animal { String sonido() { return "Miau"; } }
+
+List<Animal> animales = List.of(new Dog(), new Cat());
+for (Animal a : animales)
+    System.out.println(a.sonido());   // Guau, Miau (cada uno el suyo)`,
+            },
+            why: "Esta idea es la que permite a Spring intercambiar implementaciones (p.ej. una interfaz de repositorio) sin que tu código se entere.",
+          },
+        ],
+        checkpoint: {
+          text: "Creas una jerarquía (padre + dos hijas que redefinen un método), las metes en una List del tipo padre y, al recorrerla, cada objeto responde a su manera. Eso es polimorfismo.",
+        },
+        goal: "Reutilizar código y tratar tipos por su forma común",
+        isNew: true,
+      },
+      {
+        id: 113,
+        title: "Interfaces y clases abstractas",
+        build:
+          "Lo que de verdad usa Spring: separar el QUÉ del CÓMO. Una interfaz es un contrato; una clase abstracta es una base parcial. Saber cuándo usar cada una es pregunta de entrevista.",
+        steps: [
+          {
+            title: "Interfaz: el contrato",
+            conceptId: "interface",
+            code: {
+              lang: "java",
+              content: `public interface Repository {
+    void save(Task t);        // QUÉ hace, no CÓMO
+    Task findById(Long id);
+}
+
+public class InMemoryRepository implements Repository {
+    public void save(Task t) { /* ... */ }
+    public Task findById(Long id) { /* ... */ return null; }
+}`,
+            },
+            why: "En el Módulo 1 tu TaskRepository será una interfaz... y Spring genera la implementación por ti. Por eso esto importa tanto.",
+          },
+          {
+            title: "Clase abstracta: base parcial",
+            conceptId: "abstract-class",
+            code: {
+              lang: "java",
+              content: `public abstract class Shape {
+    abstract double area();           // las hijas DEBEN implementarlo
+    void describe() {                 // código común compartido
+        System.out.println("Área: " + area());
+    }
+}
+
+public class Circle extends Shape {
+    double r = 2;
+    double area() { return Math.PI * r * r; }
+}`,
+            },
+          },
+        ],
+        checkpoint: {
+          text: "Defines una interfaz y una clase que la implementa, y una clase abstracta con un método abstracto que una hija completa. Sabes resumir: contrato = interfaz; código base compartido = abstracta.",
+        },
+        goal: "Separar el contrato de la implementación",
+        recruiter: "Diferencia entre interface y clase abstracta, y cuándo usar cada una",
+      },
+      {
+        id: 114,
+        title: "Enums y excepciones",
+        build:
+          "Dos herramientas que usarás sin parar: enums para valores fijos (estados, roles) y excepciones para señalar errores. En Spring lanzarás excepciones y un manejador global las convertirá en respuestas HTTP.",
+        steps: [
+          {
+            title: "Enums: valores fijos y seguros",
+            conceptId: "enum-basic",
+            code: {
+              lang: "java",
+              content: `public enum Status { TODO, IN_PROGRESS, DONE }
+
+Status s = Status.TODO;
+if (s == Status.DONE) { /* ... */ }   // con enums, == sí es correcto`,
+            },
+            why: "TaskStatus y Role (USER/ADMIN) del bootcamp son enums. El compilador te impide poner un estado inexistente.",
+          },
+          {
+            title: "Excepciones: señalar y manejar errores",
+            conceptId: "exceptions",
+            code: {
+              lang: "java",
+              content: `// LANZAR una excepción
+if (saldo < 0)
+    throw new IllegalArgumentException("saldo negativo");
+
+// CAPTURAR una excepción
+try {
+    int x = 10 / 0;            // lanza ArithmeticException
+} catch (ArithmeticException e) {
+    System.out.println("No se puede dividir por cero");
+}`,
+            },
+            why: "En el Módulo 1 NO llenarás de try/catch: lanzarás tu excepción (ResourceNotFoundException) y un manejador global la traducirá a un 404. Pero el mecanismo es este.",
+          },
+        ],
+        checkpoint: {
+          text: "Creas un enum y lo comparas con ==, lanzas una excepción con throw y capturas otra con try/catch. Entiendes que una excepción 'sube' hasta que alguien la maneja.",
+        },
+        goal: "Modelar valores fijos y manejar errores",
+      },
+      {
+        id: 115,
+        title: "Java moderno: records, lambdas, streams, Optional, genéricos",
+        build:
+          "El Java que verás de verdad en el bootcamp (no el de los tutoriales antiguos): records para datos, genéricos para tipar colecciones, lambdas y streams para procesar listas, y Optional para evitar los null.",
+        steps: [
+          {
+            title: "Records: clases de datos en una línea",
+            conceptId: "records-basic",
+            code: {
+              lang: "java",
+              content: `// una clase que solo lleva datos, sin boilerplate:
+public record TaskResponse(Long id, String title) {}
+
+var r = new TaskResponse(1L, "Hola");
+r.id();      // 1     (getter generado)
+r.title();   // "Hola"`,
+            },
+            why: "Todos los DTOs del bootcamp (lo que entra y sale de la API) son records.",
+          },
+          {
+            title: "Genéricos: colecciones tipadas",
+            conceptId: "generics-basic",
+            code: {
+              lang: "java",
+              content: `List<Task> tareas = new ArrayList<>();  // una lista DE Task
+tareas.add(new Task("x"));
+// tareas.add("texto");   // ❌ el compilador no te deja
+Task t = tareas.get(0);   // sin castear: ya sabe que es Task`,
+            },
+          },
+          {
+            title: "Lambdas y streams: procesar listas",
+            conceptId: "lambdas",
+            code: {
+              lang: "java",
+              content: `List<Task> tareas = List.of(/* ... */);
+
+// lambda: (parámetro) -> cuerpo
+tareas.forEach(t -> System.out.println(t.getTitle()));
+
+// stream: filtrar -> transformar -> recoger
+List<String> titulos = tareas.stream()
+    .filter(t -> t.isDone())
+    .map(Task::getTitle)
+    .toList();`,
+            },
+            why: "Esto es idéntico a .filter().map() de JS. Lo verás en casi todos los services (findAll().stream().map(...).toList()).",
+          },
+          {
+            title: "Optional: adiós a los null",
+            conceptId: "optional-basic",
+            code: {
+              lang: "java",
+              content: `Optional<Task> posible = repo.findById(99L);
+
+Task t = posible.orElseThrow(
+    () -> new RuntimeException("no existe"));`,
+            },
+            why: "findById del repositorio devuelve Optional. Ese .orElseThrow(...) es justo el patrón del Módulo 1 para devolver un 404.",
+          },
+        ],
+        checkpoint: {
+          text: "Declaras un record y accedes a sus campos, filtras y transformas una List con stream, y manejas un Optional con orElseThrow. Reconocerás todo esto en cuanto empiece el Módulo 1.",
+        },
+        goal: "Leer y escribir el Java moderno que usa el bootcamp",
+        isNew: true,
+        recruiter: "Qué es un record y para qué se usa (DTOs)",
+      },
+      {
+        id: 117,
+        title: "🎮 Playground: practica todo lo anterior",
+        build:
+          "Hasta aquí has leído; ahora ESCRIBE. Un único archivo Java con 7 mini-retos (TODO) que cubren todo lo del módulo: variables, decisiones, bucles, métodos, objetos, streams y Optional. Lo ejecutas y ves tus resultados en la consola. Aprender a programar es teclear y equivocarse, no solo leer.",
+        steps: [
+          {
+            title: "Crea tu archivo de práctica",
+            text: "Crea un archivo llamado Playground.java (en cualquier carpeta, no hace falta un proyecto). Pega el esqueleto del siguiente paso. No te preocupes por equivocarte: para eso es.",
+          },
+          {
+            title: "El reto: completa los TODO",
+            text: "Cada bloque tiene una instrucción. Rellena el código bajo cada // TODO y ejecuta para ver si sale lo esperado. Hazlos de uno en uno.",
+            file: "Playground.java",
+            code: {
+              lang: "java",
+              content: `import java.util.List;
+import java.util.Optional;
+
+public class Playground {
+    public static void main(String[] args) {
+
+        // === Ej 1 · variables ===
+        // TODO: crea un String con tu nombre y un int con tu edad,
+        //       e imprime: "Soy <nombre> y tengo <edad> años".
+
+
+        // === Ej 2 · decisión (if/else o ternario) ===
+        int nota = 7;   // cámbiala y vuelve a ejecutar
+        // TODO: imprime "Aprobado" si nota >= 5, si no "Suspenso".
+
+
+        // === Ej 3 · bucle ===
+        List<String> lenguajes = List.of("Java", "JS", "Python");
+        // TODO: recorre la lista con for-each e imprime cada lenguaje.
+
+
+        // === Ej 4 · método ===
+        // TODO: llama a doble(21) (definido más abajo) e imprime el resultado.
+
+
+        // === Ej 5 · objetos (OOP) ===
+        // TODO: crea una Task con título "Practicar", llama a complete()
+        //       e imprime su título y si está done.
+
+
+        // === Ej 6 · stream ===
+        List<Integer> nums = List.of(1, 2, 3, 4, 5, 6);
+        // TODO: con stream, quédate solo con los pares, multiplícalos por 10
+        //       y imprime la lista resultante.
+
+
+        // === Ej 7 · Optional ===
+        Optional<String> quizas = Optional.empty();
+        // TODO: imprime su valor o, si está vacío, "sin valor" (usa orElse).
+    }
+
+    // ---- apoyo para los ejercicios (no lo toques) ----
+    static int doble(int x) {
+        return x * 2;
+    }
+
+    static class Task {
+        private String title;
+        private boolean done;
+        Task(String title) { this.title = title; }
+        void complete() { this.done = true; }
+        String getTitle() { return title; }
+        boolean isDone() { return done; }
+    }
+}`,
+            },
+          },
+          {
+            title: "Cómo ejecutarlo (sin Maven)",
+            text: "Java 21 puede ejecutar un único archivo directamente, sin compilar a mano ni crear un proyecto. Desde la terminal, en la carpeta del archivo:",
+            code: {
+              lang: "bash",
+              content: `java Playground.java`,
+            },
+            why: "Esto es el 'modo single-file' de Java: perfecto para practicar. Para una app de verdad sí usarás Maven (lo ves en la próxima lección).",
+          },
+          {
+            title: "¿Atascado? Una posible solución",
+            text: "Intenta cada ejercicio TÚ primero. Solo si te bloqueas, compara con esto (hay muchas formas válidas de resolverlo):",
+            code: {
+              lang: "java",
+              content: `// Ej 1
+String nombre = "Ana";
+int edad = 30;
+System.out.println("Soy " + nombre + " y tengo " + edad + " años");
+
+// Ej 2
+System.out.println(nota >= 5 ? "Aprobado" : "Suspenso");
+
+// Ej 3
+for (String l : lenguajes) System.out.println(l);
+
+// Ej 4
+System.out.println(doble(21));            // 42
+
+// Ej 5
+Task t = new Task("Practicar");
+t.complete();
+System.out.println(t.getTitle() + " · done=" + t.isDone());
+
+// Ej 6
+List<Integer> res = nums.stream()
+    .filter(n -> n % 2 == 0)
+    .map(n -> n * 10)
+    .toList();
+System.out.println(res);                  // [20, 40, 60]
+
+// Ej 7
+System.out.println(quizas.orElse("sin valor"));`,
+            },
+          },
+        ],
+        checkpoint: {
+          text: "Al ejecutar, tu consola muestra (con tus datos): tu frase del Ej 1, 'Aprobado', los 3 lenguajes, 42, 'Practicar · done=true', [20, 40, 60] y 'sin valor'. Si lo lograste tecleándolo tú: ya no estás leyendo Java, lo estás escribiendo. 🎉",
+        },
+        goal: "Escribir y ejecutar Java de verdad, no solo leerlo",
+        isNew: true,
+      },
+      {
+        id: 116,
+        title: "Del Java puro a Spring Boot",
+        build:
+          "El puente final: cómo se gestiona un proyecto Java de verdad (Maven), qué son las anotaciones que verás por todas partes, y la idea de inyección de dependencias. Después de esto, el Módulo 1 tiene sentido.",
+        steps: [
+          {
+            title: "Maven: build y dependencias",
+            conceptId: "maven",
+            text: "Un proyecto Java real no se compila a mano. Maven lo hace, y baja las librerías que declaras en el pom.xml:",
+            code: {
+              lang: "xml",
+              content: `<!-- pom.xml: declaras una dependencia y Maven la descarga -->
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-web</artifactId>
+</dependency>`,
+            },
+            why: "El pom.xml es el package.json de Java; añadir un 'starter' es como un npm install.",
+          },
+          {
+            title: "Anotaciones: el lenguaje de Spring",
+            conceptId: "annotations",
+            text: "Una anotación (@Algo) es metadato que el framework lee. Ya conoces @Override; en Spring, una anotación convierte una clase normal en un componente web:",
+            code: {
+              lang: "java",
+              content: `public class User {
+    @Override                       // "esto redefine un método"
+    public String toString() { return email; }
+}
+
+// en Spring, esta anotación hace de una clase un controlador web:
+@RestController
+public class TaskController { /* ... */ }`,
+            },
+          },
+          {
+            title: "Inyección de dependencias (la idea)",
+            conceptId: "di-overview",
+            text: "No crearás tus objetos con new: los declararás y Spring te los entregará ya montados. Es el corazón del framework. No tienes que dominarlo hoy; solo reconocer la idea cuando aparezca.",
+          },
+          {
+            title: "Lo que viene ahora",
+            text: "Con esto ya entiendes el terreno y el lenguaje. En el Módulo 1 montas tu primer backend real (Task API): verás clases (@Entity), interfaces (repositorios), records (DTOs), streams, Optional y anotaciones... todo lo que acabas de aprender, pero trabajando junto.",
+          },
+        ],
+        checkpoint: {
+          text: "Sabes qué es el pom.xml y para qué sirve Maven, reconoces una anotación y entiendes la idea de que el framework te entrega tus dependencias. Estás listo para el Módulo 1.",
+        },
+        goal: "Conectar los fundamentos con Spring Boot",
+      },
+    ],
+    quiz: [
+      {
+        q: "¿Qué es un backend?",
+        options: [
+          "La interfaz que ve el usuario",
+          "El lado servidor: lógica, datos y reglas, expuesto como una API",
+          "La base de datos únicamente",
+          "El navegador",
+        ],
+        answer: 1,
+        explain:
+          "El backend corre en el servidor: recibe peticiones, aplica reglas y guarda/lee datos. No tiene pantalla; expone una API que el frontend consume.",
+      },
+      {
+        q: "Para comparar el contenido de dos String en Java usas:",
+        options: ["==", ".equals()", "===", "el operador is"],
+        answer: 1,
+        explain:
+          "== compara referencias (no fiable con objetos). Para comparar el contenido de objetos como String se usa .equals(). Es un error clásico al venir de JS.",
+      },
+      {
+        q: "¿Qué hace la JVM?",
+        options: [
+          "Compila el código fuente",
+          "Ejecuta el bytecode ya compilado en cualquier sistema operativo",
+          "Es el editor de código",
+          "Gestiona las dependencias",
+        ],
+        answer: 1,
+        explain:
+          "Escribes .java, el compilador genera bytecode (.class) y la JVM lo ejecuta. Por eso 'compila una vez, corre en cualquier sitio'.",
+      },
+      {
+        q: "Diferencia entre una interfaz y una clase abstracta:",
+        options: [
+          "Son lo mismo",
+          "La interfaz es solo un contrato; la abstracta puede tener estado y código común y solo se hereda una",
+          "La interfaz puede instanciarse y la abstracta no",
+          "La abstracta no puede tener métodos",
+        ],
+        answer: 1,
+        explain:
+          "Interfaz = contrato (puedes implementar varias). Abstracta = base parcial con código/estado compartido (solo heredas una). Contrato -> interface; código base -> abstract.",
+      },
+      {
+        q: "¿Qué es un record en Java moderno?",
+        options: [
+          "Una fila de la base de datos",
+          "Una clase de datos inmutable que se declara en una línea (ideal para DTOs)",
+          "Un tipo de bucle",
+          "Una anotación de Spring",
+        ],
+        answer: 1,
+        explain:
+          "Un record genera constructor, getters, equals/hashCode y toString por ti, y es inmutable. Es lo que se usa para los DTOs de la API.",
+      },
+      {
+        q: "¿Qué es una anotación (@Algo)?",
+        options: [
+          "Un comentario que ignora el compilador",
+          "Metadato que un framework como Spring lee para activar comportamiento",
+          "Una variable global",
+          "Un tipo de excepción",
+        ],
+        answer: 1,
+        explain:
+          "Una anotación es una etiqueta de metadatos. Por sí sola no hace nada; Spring las lee (p.ej. @RestController) y actúa en consecuencia.",
+      },
+    ],
+  },
+  {
     module: 1,
     title: "Fundamentos · construyendo la Task API",
     guided: true,
