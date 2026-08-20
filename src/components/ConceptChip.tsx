@@ -18,8 +18,10 @@ export function ConceptChip({ conceptId, isFirst }: Props) {
       }`}
     >
       <button
+        type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left"
+        aria-expanded={open}
+        className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left"
       >
         <span className="flex flex-wrap items-center gap-2">
           <span
@@ -35,8 +37,9 @@ export function ConceptChip({ conceptId, isFirst }: Props) {
           )}
         </span>
         <span
-          className="text-mute transition-transform"
+          className="shrink-0 text-mute transition-transform"
           style={{ transform: open ? "rotate(180deg)" : "none" }}
+          aria-hidden
         >
           ▾
         </span>

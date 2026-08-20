@@ -167,10 +167,16 @@ export function LessonCard({
           done ? "border-line" : "border-line hover:border-line-2"
         }`}
       >
-        <div className="flex items-start justify-between gap-3 px-4 py-3">
-          <button onClick={() => setOpen((o) => !o)} className="min-w-0 text-left">
-            <h3
-              className={`text-base font-extrabold leading-snug ${
+        {/* toda la cabecera es UN solo botón: se despliega tocando cualquier parte */}
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          className="flex w-full cursor-pointer items-start justify-between gap-3 px-4 py-3 text-left"
+        >
+          <span className="min-w-0">
+            <span
+              className={`block text-base font-extrabold leading-snug ${
                 done ? "text-mute" : "text-ink"
               }`}
             >
@@ -183,18 +189,19 @@ export function LessonCard({
                   nuevo
                 </span>
               )}
-            </h3>
-            <p className="mt-0.5 text-sm font-bold text-mute">🎯 {data.goal}</p>
-          </button>
-          <button
-            onClick={() => setOpen((o) => !o)}
-            className="shrink-0 text-mute transition-transform hover:text-ink"
+            </span>
+            <span className="mt-0.5 block text-sm font-bold text-mute">
+              🎯 {data.goal}
+            </span>
+          </span>
+          <span
+            className="shrink-0 text-mute transition-transform"
             style={{ transform: open ? "rotate(180deg)" : "none" }}
-            aria-label="Desplegar"
+            aria-hidden
           >
             ▾
-          </button>
-        </div>
+          </span>
+        </button>
 
         {open && (
           <div className="rise px-4 pb-4">

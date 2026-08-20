@@ -22,6 +22,8 @@ producción** y, de ahí, a una **arquitectura de servicios** real.
 - ⚛️ M6 — Frontend React + TypeScript (consume la API) — guía completa + arquitectura
 - 🚀 M7 — Listo para producción (Flyway, config/secretos 12-factor, Actuator, ProblemDetail) — guía completa + arquitectura
 - 🧩 M8 — Arquitectura de servicios: del monolito modular a microservicios (bounded contexts, OpenFeign, Resilience4j, API Gateway, Kafka/Outbox, tracing) — guía completa + arquitectura
+- 🏦 M9 — Bank Insights: un microservicio de banca real y DESPLEGADO (dinero con BigDecimal, ingesta idempotente, insights agregados, seguro por usuario, Docker + PaaS con Postgres gestionado) — guía completa + arquitectura
+- 🐳 M10 — Docker a fondo: sección de **referencia** (contenedor vs VM, capas y caché, Dockerfile multi-stage, volúmenes, redes, compose, chuleta de comandos, errores típicos) — pensada para releerse
 
 Cada módulo guiado incluye un bloque de **Arquitectura** (árbol de carpetas + por
 qué escala), desplegable bajo el proyecto.

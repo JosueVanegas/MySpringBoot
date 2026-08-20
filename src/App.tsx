@@ -38,8 +38,10 @@ function ArchitectureBlock({
   return (
     <div className="mt-3 overflow-hidden rounded-2xl border-2 border-line bg-white">
       <button
+        type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between px-4 py-3 text-left"
+        aria-expanded={open}
+        className="flex w-full cursor-pointer items-center justify-between px-4 py-3 text-left"
       >
         <span className="flex items-center gap-2 text-sm font-extrabold" style={{ color: accent }}>
           🗺️ {arch.label}
@@ -47,6 +49,7 @@ function ArchitectureBlock({
         <span
           className="text-mute transition-transform"
           style={{ transform: open ? "rotate(180deg)" : "none" }}
+          aria-hidden
         >
           ▾
         </span>
@@ -123,15 +126,26 @@ function progressCheer(pct: number) {
   return "¡Bootcamp completado! 🏆";
 }
 
+const VIEW_KEY = "bootcamp.view";
+
 export default function App() {
   const { done, notes, toggle, setNote, reset, completedCount } = useProgress();
-  const [view, setView] = useState(0);
+  // recuerda en qué slide te quedaste (clamp por si cambió el nº de módulos)
+  const [view, setView] = useState(() => {
+    const saved = Number(localStorage.getItem(VIEW_KEY));
+    return Number.isFinite(saved) ? Math.max(0, Math.min(TOTAL_VIEWS - 1, saved)) : 0;
+  });
   const [showExam, setShowExam] = useState(false);
   const carouselRef = useRef<HTMLDivElement>(null);
   const mounted = useRef(false);
   const pct = Math.round((completedCount / TOTAL_LESSONS) * 100);
 
   const go = (v: number) => setView(Math.max(0, Math.min(TOTAL_VIEWS - 1, v)));
+
+  // guarda el slide actual para volver aquí al recargar
+  useEffect(() => {
+    localStorage.setItem(VIEW_KEY, String(view));
+  }, [view]);
 
   // al cambiar de slide, lleva el carrusel arriba (no en la carga inicial)
   useEffect(() => {
@@ -161,6 +175,8 @@ export default function App() {
       ? "Con qué acabas"
       : plan[view].module === 0
       ? "Empieza aquí"
+      : plan[view].module === 10
+      ? "Referencia · Docker"
       : `Módulo ${plan[view].module}`;
   const navSub =
     view === EXAM_VIEW
@@ -182,7 +198,11 @@ export default function App() {
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-xs font-extrabold uppercase tracking-[0.2em] opacity-80">
-                {mod.module === 0 ? "Empieza aquí" : `Módulo ${mod.module}`}
+                {mod.module === 0
+                  ? "Empieza aquí"
+                  : mod.module === 10
+                  ? "Referencia · consulta cuando quieras"
+                  : `Módulo ${mod.module}`}
               </div>
               <h2 className="mt-0.5 text-lg font-black leading-tight sm:text-xl">
                 {mod.title}
@@ -331,7 +351,7 @@ export default function App() {
                   }
                   title={mod.title}
                 >
-                  {mod.module === 0 ? "📘" : `M${mod.module}`}
+                  {mod.module === 0 ? "📘" : mod.module === 10 ? "🐳" : `M${mod.module}`}
                   {allDone && <span>✓</span>}
                 </button>
               );

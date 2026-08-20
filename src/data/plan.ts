@@ -1152,45 +1152,70 @@ public class TaskController {
         id: 3,
         title: "DTOs + Service (la arquitectura de verdad)",
         build:
-          "Metes la capa Service y dejas de exponer la entidad usando DTOs. El controller queda limpio. Acabas con crear / listar / ver por id como en una empresa.",
+          "Metes la capa Service entre el controller y el repositorio, y dejas de exponer la entidad directa usando DTOs. El controller queda limpio: solo recibe y responde. Acabas con crear / listar / ver por id exactamente como lo hacen las empresas.",
         steps: [
           {
-            title: "El problema: ¿por qué no devolver la entidad?",
+            title: "¿Por qué no devolver la entidad directa?",
             conceptId: "dto",
-            file: "src/main/java/.../task/dto/TaskResponse.java",
+            text: "En la lección 2 el controller devolvía Task (la entidad de base de datos) directamente. Eso es peligroso: si añades un campo 'password' o 'internalCode' a la entidad, se expone en la API sin que te des cuenta. La solución son los DTOs: objetos distintos que controlas tú, uno para lo que ENTRA y otro para lo que SALE.",
             code: {
               lang: "java",
-              content: `// lo que la API DEVUELVE
+              content: `// src/main/java/.../task/dto/TaskResponse.java
+// lo que la API DEVUELVE (solo lo que el cliente necesita ver)
 public record TaskResponse(Long id, String title, TaskStatus status) {}
 
-// lo que la API RECIBE al crear
+// src/main/java/.../task/dto/CreateTaskRequest.java
+// lo que la API RECIBE al crear (solo lo que el cliente puede enviar)
 public record CreateTaskRequest(String title) {}`,
             },
+            why: "Con records de Java 21 no necesitas getters ni constructores: el compilador los genera. Son perfectos para DTOs de entrada/salida.",
+          },
+          {
+            title: "Crear la excepción propia",
+            text: "Antes de escribir el Service, necesitas esta clase. Cuando el Service no encuentre una tarea, lanzará esta excepción. Por ahora devolverá un 500 feo; en la lección 4 la convertimos en un 404 limpio. Crea una carpeta 'exception' al mismo nivel que 'task'.",
+            file: "src/main/java/.../exception/ResourceNotFoundException.java",
+            code: {
+              lang: "java",
+              content: `// esta clase extiende RuntimeException, lo que significa que
+// NO tienes que declarar 'throws' en cada método que la usa
+public class ResourceNotFoundException extends RuntimeException {
+    public ResourceNotFoundException(String message) {
+        super(message);
+    }
+}`,
+            },
+            why: "RuntimeException = excepción no comprobada. Spring la deja 'subir' automáticamente hasta el manejador global (lección 4) sin que tengas que capturarla en cada capa.",
           },
           {
             title: "Crear el Service",
             conceptId: "service",
+            text: "El Service es donde vive la lógica de negocio. Recibe DTOs, trabaja con entidades, llama al repositorio y devuelve DTOs. El controller no sabe nada de cómo funciona por dentro. Crea TaskService.java dentro del package 'task'.",
             file: "src/main/java/.../task/TaskService.java",
             code: {
               lang: "java",
-              content: `@Service
-@RequiredArgsConstructor
+              content: `@Service                   // Spring lo detecta y lo gestiona
+@RequiredArgsConstructor   // Lombok inyecta el repositorio por constructor
 public class TaskService {
 
     private final TaskRepository taskRepository;
 
+    // CREAR: recibe el DTO de entrada, construye la entidad, guarda y devuelve DTO
     public TaskResponse create(CreateTaskRequest req) {
         Task task = new Task();
         task.setTitle(req.title());
         task.setStatus(TaskStatus.TODO);
-        return toResponse(taskRepository.save(task));
+        Task saved = taskRepository.save(task);
+        return toResponse(saved);          // nunca devuelvas la entidad directa
     }
 
+    // LISTAR: convierte cada entidad a DTO con stream
     public List<TaskResponse> getAll() {
         return taskRepository.findAll().stream()
-            .map(this::toResponse).toList();
+            .map(this::toResponse)
+            .toList();
     }
 
+    // VER POR ID: si no existe, lanza la excepción que creaste
     public TaskResponse getById(Long id) {
         Task task = taskRepository.findById(id)
             .orElseThrow(() ->
@@ -1198,16 +1223,17 @@ public class TaskService {
         return toResponse(task);
     }
 
+    // helper privado: entidad → DTO (sin exponerlo fuera)
     private TaskResponse toResponse(Task t) {
         return new TaskResponse(t.getId(), t.getTitle(), t.getStatus());
     }
 }`,
             },
-            why: "orElseThrow lanza una excepción si no existe; en la lección 4 ese error se convierte en un 404 limpio.",
+            why: "findById devuelve un Optional (puede existir o no). orElseThrow saca el valor si existe o lanza la excepción que le indiques. Esto es exactamente el patrón que verás en cada proyecto del bootcamp.",
           },
           {
-            title: "Limpiar el Controller (ahora usa el Service)",
-            text: "El controller ya no toca el repositorio: solo recibe y responde. Compara con la lección 2.",
+            title: "Limpiar el Controller",
+            text: "Ahora el controller ya no toca el repositorio directamente. Solo habla con el Service. Compara este código con el de la lección 2: el controller ha pasado de 'hacer cosas' a 'coordinar'. Reemplaza TaskController.java completo.",
             file: "src/main/java/.../task/TaskController.java",
             code: {
               lang: "java",
@@ -1216,7 +1242,7 @@ public class TaskService {
 @RequiredArgsConstructor
 public class TaskController {
 
-    private final TaskService taskService;
+    private final TaskService taskService;   // antes era TaskRepository
 
     @PostMapping
     public TaskResponse create(@RequestBody CreateTaskRequest req) {
@@ -1224,30 +1250,21 @@ public class TaskController {
     }
 
     @GetMapping
-    public List<TaskResponse> getAll() { return taskService.getAll(); }
+    public List<TaskResponse> getAll() {
+        return taskService.getAll();
+    }
 
-    @GetMapping("/{id}")
+    @GetMapping("/{id}")                              // /api/tasks/1 → id = 1
     public TaskResponse getById(@PathVariable Long id) {
         return taskService.getById(id);
     }
 }`,
             },
-          },
-          {
-            title: "Crear la excepción que usaste",
-            file: "src/main/java/.../exception/ResourceNotFoundException.java",
-            code: {
-              lang: "java",
-              content: `public class ResourceNotFoundException extends RuntimeException {
-    public ResourceNotFoundException(String message) {
-        super(message);
-    }
-}`,
-            },
+            why: "Controller → Service → Repository → BD es la cadena de responsabilidad que usarás en todos los proyectos del bootcamp. Cada capa tiene un trabajo: el controller recibe y responde HTTP, el service aplica lógica, el repositorio habla con la BD.",
           },
         ],
         checkpoint: {
-          text: "POST para crear, GET /api/tasks/1 para verla. GET /api/tasks/999 da un 500 feo por ahora: en la lección 4 lo convertimos en 404. La respuesta ya es el DTO, no la entidad.",
+          text: "POST a /api/tasks con {\"title\": \"Mi tarea\"} → la respuesta es el DTO (id, title, status), no la entidad. GET /api/tasks/1 devuelve esa tarea. GET /api/tasks/999 devuelve por ahora un 500 (lo arreglamos en la lección 4). Lo importante: ya tienes las tres capas separadas.",
         },
         goal: "Arquitectura Controller→Service→Repository con DTOs",
         recruiter: "Por qué nunca expones la entidad directa en la API",
@@ -4601,6 +4618,1524 @@ public void onOrderPlaced(OrderPlaced event) {
       },
     ],
   },
+  {
+    module: 9,
+    title: "Proyecto de banca · Bank Insights, un microservicio real desplegado",
+    guided: true,
+    project: {
+      name: "Bank Insights",
+      desc: "El proyecto que un senior de banca te recomendó: un microservicio pequeño pero IMPECABLE que ingiere movimientos bancarios y devuelve insights (resumen mensual, gasto por categoría, evolución del saldo, alertas). No es un juguete: maneja el dinero con la exactitud que exige la banca, es idempotente, seguro por usuario, observable, testeado y —lo que marca la diferencia— DESPLEGADO en internet con una URL que el recruiter puede abrir. Aquí no copias por copiar: cada archivo existe por una razón y la vas a entender.",
+      stack: "Spring Boot · PostgreSQL · Flyway · BigDecimal · JWT · JPA/JPQL · Docker · Render/Railway (deploy) · Actuator",
+    },
+    architecture: {
+      label: "Arquitectura · un microservicio de lectura intensiva bien acotado",
+      tree: `com.bankinsights/
+├── BankInsightsApplication.java   # arranque
+├── config/                        # CORS, seguridad, caché
+│   ├── SecurityConfig.java
+│   └── CacheConfig.java
+├── account/                       # FEATURE: cuentas del usuario
+│   ├── Account.java               # @Entity (dueña de sus transacciones)
+│   └── AccountRepository.java
+├── transaction/                   # FEATURE: movimientos (el corazón)
+│   ├── Transaction.java           # @Entity · amount = BigDecimal
+│   ├── Category.java              # enum de categorías de gasto
+│   ├── TransactionRepository.java # queries de agregación (insights)
+│   ├── TransactionController.java # importar + listar (paginado)
+│   ├── ImportService.java         # ingesta IDEMPOTENTE + categorización
+│   └── dto/
+│       ├── ImportTransactionRequest.java   # lo que entra (con externalId)
+│       └── TransactionResponse.java        # lo que sale
+├── insights/                      # FEATURE: los informes (read model)
+│   ├── InsightsController.java
+│   ├── InsightsService.java       # @Cacheable
+│   └── dto/  (MonthlySummary, CategorySpend...)  # proyecciones
+├── security/                      # JWT (reutiliza el Módulo 3)
+└── db/migration/                  # Flyway: V1__schema.sql, V2__seed.sql
+
+Dockerfile                          # imagen multi-stage para desplegar
+└── despliegue: Render/Railway + Postgres gestionado + secretos por env`,
+      notes: [
+        { path: "transaction/", desc: "El núcleo del servicio. Transaction guarda amount como BigDecimal (NUMERIC en la BD) y occurredAt como Instant en UTC. La ingesta es idempotente por externalId." },
+        { path: "insights/", desc: "El lado de LECTURA (read model): no trae entidades y suma en Java, hace que Postgres agregue (GROUP BY) y devuelve proyecciones. Cacheado." },
+        { path: "security/", desc: "Cada usuario ve SOLO sus cuentas. La cuenta se deriva del token JWT, nunca de un parámetro que el cliente pueda falsear." },
+        { path: "db/migration/", desc: "El esquema vive en scripts SQL versionados (Flyway) desde el día 1: en banca el esquema es auditable, nunca lo genera Hibernate solo." },
+        { path: "Dockerfile + PaaS", desc: "Se empaqueta en una imagen y se despliega en una plataforma con Postgres gestionado. El resultado es una URL pública funcionando." },
+      ],
+      rationale:
+        "Bank Insights es deliberadamente PEQUEÑO (un solo servicio) pero completo de arriba abajo: es lo que tu senior quería que enseñaras. Reúne todo el bootcamp —capas, DTOs, JPA, seguridad JWT, Flyway, observabilidad, Docker— en un dominio donde los detalles IMPORTAN de verdad: un céntimo mal sumado o una transacción duplicada no son un bug cualquiera, son un problema de banca. Está separado en escritura (ingesta de movimientos) y lectura (insights agregados) porque un servicio de informes es 90% lectura: modelarlo así es lo que lo hace rápido y lo que demuestra criterio en una entrevista de fintech.",
+    },
+    lessons: [
+      {
+        id: 52,
+        title: "El proyecto y sus decisiones de diseño (léelo antes de programar)",
+        build:
+          "El mapa mental completo antes de escribir una línea: qué es Bank Insights, qué problema resuelve para un banco, qué piezas tiene y —lo más importante— las cuatro reglas innegociables de un servicio de banca. Sin esto, el resto sería copiar sin entender.",
+        steps: [
+          {
+            title: "Qué construyes y para quién",
+            text: "Bank Insights recibe los MOVIMIENTOS de la cuenta de un usuario (compras, ingresos, recibos) y a partir de ellos calcula información útil: cuánto gastó este mes, en qué categorías, cómo evoluciona su saldo y si hay algún gasto inusual. Es exactamente el tipo de servicio que hay detrás de la pestaña 'Análisis' o 'Insights' de cualquier app bancaria moderna. Tú construyes el backend: una API que ingiere movimientos y responde informes.",
+            why: "Elegir un dominio que un recruiter de banca reconoce al instante hace que tu proyecto comunique en 5 segundos. No es 'otra Todo API': es algo que su empresa realmente tiene.",
+          },
+          {
+            title: "Las piezas del dominio (el vocabulario)",
+            text: "Solo tres conceptos, pero hay que tenerlos claros: ACCOUNT (la cuenta de un usuario; una persona puede tener varias). TRANSACTION (un movimiento: importe, fecha, comercio, categoría; pertenece a una cuenta). INSIGHT (un cálculo derivado de las transacciones: no se guarda, se calcula al pedirlo). Todo el servicio gira en torno a estas tres ideas.",
+            code: {
+              lang: "text",
+              content: `Account (cuenta del usuario)
+   └── tiene muchas ──> Transaction (movimiento: -12,90 € · "Mercadona" · GROCERIES · 3-ene)
+                              │
+                              └── se agregan para producir ──> Insight
+                                    (p.ej. "en enero gastaste 340 € en GROCERIES")`,
+            },
+          },
+          {
+            title: "Por qué UN microservicio pequeño (y no un monolito ni 5 servicios)",
+            conceptId: "microservices",
+            text: "En el Módulo 8 viste cuándo partir en muchos servicios y cuándo NO. Aquí la decisión de senior es distinta y a propósito: Bank Insights es UN servicio, pequeño y autónomo, con una responsabilidad única (analizar movimientos). Ni un monolito gigante (no hace falta) ni una constelación de microservicios (sería sobre-ingeniería para un informe). Es el tamaño correcto para un proyecto de portfolio: lo entiendes entero, lo despliegas entero, y demuestra que sabes acotar un servicio por su responsabilidad.",
+            why: "Saber justificar el TAMAÑO de un servicio ('esto es una sola responsabilidad, un solo servicio') vale tanto como saber programarlo. Es criterio de arquitectura aplicado con sentido común.",
+          },
+          {
+            title: "Las 4 reglas innegociables de un servicio de banca",
+            text: "Esto es lo que separa un proyecto de banca de una API cualquiera, y lo que vas a construir lección a lección: 1) DINERO EXACTO — el importe se maneja con BigDecimal, nunca con decimales binarios (un céntimo mal es inaceptable). 2) IDEMPOTENCIA — importar el mismo movimiento dos veces no lo duplica. 3) AISLAMIENTO POR USUARIO — cada uno ve SOLO sus datos, jamás los de otro. 4) AUDITABILIDAD — el esquema y los cambios están versionados (Flyway) y todo es observable. Si un servicio financiero falla en cualquiera de estas, no es un bug: es un incidente.",
+            why: "En una entrevista de fintech, enumerar estas cuatro reglas y decir 'las apliqué así en mi proyecto' te posiciona por encima de alguien que solo sabe hacer CRUD.",
+          },
+          {
+            title: "Lectura vs escritura: por qué separamos insights",
+            conceptId: "projection",
+            text: "Un servicio de análisis es abrumadoramente de LECTURA: se ingieren movimientos de vez en cuando, pero se consultan informes constantemente. Por eso separamos dos lados: la ESCRITURA (ingesta de transacciones, feature 'transaction') y la LECTURA (informes agregados, feature 'insights'). El lado de lectura no trae entidades a memoria: hace que la base de datos agregue y devuelve proyecciones. Es CQRS en su versión ligera, y es lo que mantiene el servicio rápido.",
+            why: "Esta separación es la decisión de diseño más 'senior' del proyecto. Entenderla ahora hace que las lecciones 6 y 7 tengan todo el sentido.",
+          },
+        ],
+        checkpoint: {
+          text: "Sabrías explicar en voz alta: ¿qué hace Bank Insights y para quién? ¿cuáles son sus tres entidades del dominio? ¿por qué es un solo servicio? ¿cuáles son las cuatro reglas innegociables de banca? ¿por qué se separa lectura de escritura? Si tienes respuestas claras, tienes el mapa y ya nada será 'copiar porque sí'.",
+        },
+        goal: "Entender el dominio, el tamaño del servicio y las reglas de banca antes de programar",
+        recruiter: "Por qué elegiste este proyecto y cómo justificas su tamaño y su arquitectura",
+        isNew: true,
+      },
+      {
+        id: 53,
+        title: "Arrancar el servicio + el esquema con Flyway desde el día 1",
+        build:
+          "Creas el proyecto, lo organizas por feature y defines el esquema de la base de datos como scripts SQL versionados (Flyway) desde el primer commit. En banca el esquema NO lo inventa Hibernate: lo controlas tú y queda auditado.",
+        steps: [
+          {
+            title: "Generar el proyecto con las dependencias justas",
+            conceptId: "starter",
+            text: "En start.spring.io elige Maven · Java 21 · Jar. Añade solo lo que este servicio necesita; nada de más. Cada starter que añades es una decisión, no un adorno.",
+            code: {
+              lang: "text",
+              content: `Dependencies:
+  Spring Web            -> exponer la API REST
+  Spring Data JPA       -> hablar con Postgres vía entidades
+  PostgreSQL Driver     -> el driver de la BD
+  Flyway Migration      -> versionar el esquema (clave en banca)
+  Validation            -> validar lo que entra
+  Spring Security        -> aislar por usuario (lección 8)
+  Spring Boot Actuator  -> health checks para el deploy
+  Lombok                -> menos boilerplate`,
+            },
+            why: "Un servicio de banca no lleva '20 dependencias por si acaso'. Cada una amplía la superficie de ataque y el mantenimiento. Añades lo mínimo que justifica su presencia.",
+          },
+          {
+            title: "Organizar por feature, no por capa",
+            conceptId: "package-by-feature",
+            text: "Igual que en toda la parte guiada del bootcamp: cada feature (account, transaction, insights, security) es una carpeta autocontenida con su controller, service, repositorio y dtos. Lo transversal (config, seguridad, migraciones) vive aparte. Así el servicio se lee como un índice.",
+          },
+          {
+            title: "Por qué Flyway y no ddl-auto en banca",
+            conceptId: "flyway",
+            text: "En dev usabas ddl-auto: update y Hibernate creaba las tablas solo. En un servicio financiero eso es inaceptable: nadie puede auditar QUÉ cambió el esquema ni CUÁNDO, y un cambio automático podría alterar una columna de dinero. Con Flyway el esquema son scripts SQL numerados que se aplican en orden, una sola vez, y quedan registrados. El esquema es código, revisable en el pull request como cualquier otro.",
+            file: "src/main/resources/db/migration/V1__schema.sql",
+            code: {
+              lang: "sql",
+              content: `-- Flyway aplica este script UNA vez y anota que V1 ya corrió.
+
+CREATE TABLE account (
+    id           BIGSERIAL PRIMARY KEY,
+    owner_email  VARCHAR(255) NOT NULL,   -- de quién es la cuenta
+    name         VARCHAR(120) NOT NULL,   -- "Cuenta nómina"
+    currency     CHAR(3)      NOT NULL     -- ISO-4217: EUR, USD...
+);
+
+CREATE TABLE transaction (
+    id            BIGSERIAL PRIMARY KEY,
+    account_id    BIGINT       NOT NULL REFERENCES account(id),
+    external_id   VARCHAR(100) NOT NULL,   -- id del origen (idempotencia)
+    amount        NUMERIC(19,4) NOT NULL,  -- DINERO: NUMERIC, jamás FLOAT
+    merchant      VARCHAR(200) NOT NULL,   -- "Mercadona"
+    category      VARCHAR(40)  NOT NULL,   -- GROCERIES, TRANSPORT...
+    occurred_at   TIMESTAMPTZ  NOT NULL,   -- instante en UTC
+    -- misma transacción del mismo origen no puede entrar dos veces:
+    CONSTRAINT uq_tx_external UNIQUE (account_id, external_id)
+);`,
+            },
+            why: "Fíjate en dos decisiones que definen el proyecto y que profundizamos ya: amount es NUMERIC(19,4) (dinero exacto, lección 3) y hay un UNIQUE sobre (account_id, external_id) que hace imposible duplicar un movimiento (idempotencia, lección 4). El esquema ya PROTEGE las reglas de banca.",
+          },
+          {
+            title: "Config: perfiles y que Hibernate solo VALIDE",
+            conceptId: "profiles",
+            text: "Con Flyway al mando, Hibernate no debe tocar el esquema: solo comprobar que las entidades cuadran con las tablas que Flyway creó. Eso es ddl-auto: validate. Y la config sensible (URL, usuario, contraseña) no se escribe aquí: se lee de variables de entorno, pensando ya en el despliegue.",
+            file: "src/main/resources/application.yml",
+            code: {
+              lang: "yaml",
+              content: `spring:
+  datasource:
+    url: \${DB_URL:jdbc:postgresql://localhost:5432/bankinsights}
+    username: \${DB_USER:postgres}
+    password: \${DB_PASSWORD:postgres}
+  jpa:
+    hibernate:
+      ddl-auto: validate      # Flyway crea; Hibernate SOLO comprueba
+    show-sql: true
+  flyway:
+    enabled: true             # aplica db/migration al arrancar
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics   # para el deploy y la observabilidad`,
+            },
+            why: "El \${DB_URL:valor-por-defecto} usa la variable de entorno si existe (en producción) o el valor local (en dev). Es el patrón 12-factor: la MISMA imagen corre en tu portátil y en la nube, solo cambian las variables.",
+          },
+        ],
+        checkpoint: {
+          text: "Arrancas la app con ./mvnw spring-boot:run: en el log ves a Flyway aplicando 'V1__schema' y a Hibernate validando sin errores. En Postgres existen las tablas account y transaction, con amount NUMERIC y el índice UNIQUE. El esquema lo controlas tú, no un ddl-auto mágico.",
+        },
+        goal: "Servicio arrancando con el esquema versionado y validado, listo para producción",
+        recruiter: "Por qué en producción (y sobre todo en banca) el esquema va con migraciones, no con ddl-auto",
+      },
+      {
+        id: 54,
+        title: "Modelar el dinero bien: BigDecimal, moneda y tiempo en UTC",
+        build:
+          "La lección más importante del proyecto. Creas la entidad Transaction manejando el importe con BigDecimal (nunca double), la moneda de forma explícita y la fecha como un instante en UTC. Un solo céntimo mal representado descalifica un backend de banca.",
+        steps: [
+          {
+            title: "Por qué el dinero NUNCA es double",
+            conceptId: "money-bigdecimal",
+            text: "Antes de la entidad, entiende el porqué con tus propios ojos. double y float no pueden representar exactamente valores como 0,10: acumulan un error binario diminuto que, sumado millones de veces, descuadra las cuentas. En banca eso es inadmisible. La solución es BigDecimal, que guarda el número EXACTO y te obliga a decidir escala y redondeo.",
+            code: {
+              lang: "java",
+              content: `// EL PROBLEMA (ejecútalo y míralo tú mismo)
+double a = 0.1, b = 0.2;
+System.out.println(a + b);          // 0.30000000000000004  ❌
+
+// LA SOLUCIÓN
+var x = new BigDecimal("0.1");      // ojo: String, no 0.1 (el double ya vendría roto)
+var y = new BigDecimal("0.2");
+System.out.println(x.add(y));       // 0.3  ✅ exacto
+
+// dinero => siempre escala fija y redondeo explícito
+var precio = new BigDecimal("12.905")
+        .setScale(2, RoundingMode.HALF_UP);   // 12.91`,
+            },
+            why: "Usar new BigDecimal(0.1) (con double) reintroduce el error. Por eso se construye desde String o con BigDecimal.valueOf(). Este detalle es justo lo que un entrevistador de fintech comprueba.",
+          },
+          {
+            title: "La entidad Transaction",
+            conceptId: "entity",
+            text: "Ahora sí, la entidad. Fíjate en los tipos: BigDecimal para el importe, un enum para la categoría, e Instant para el momento. Cada uno es una decisión, no un descuido.",
+            file: "src/main/java/com/bankinsights/transaction/Transaction.java",
+            code: {
+              lang: "java",
+              content: `@Entity
+@Table(name = "transaction")
+@Getter @Setter @NoArgsConstructor
+public class Transaction {
+
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    private Account account;              // a quién pertenece
+
+    @Column(nullable = false)
+    private String externalId;            // id del origen (idempotencia, lección 4)
+
+    @Column(nullable = false, precision = 19, scale = 4)
+    private BigDecimal amount;            // + ingreso / - gasto
+
+    @Column(nullable = false)
+    private String merchant;              // "Mercadona"
+
+    @Enumerated(EnumType.STRING)          // guarda "GROCERIES", no un 0 frágil
+    @Column(nullable = false, length = 40)
+    private Category category;
+
+    @Column(nullable = false)
+    private Instant occurredAt;           // SIEMPRE en UTC
+}`,
+            },
+            why: "precision=19, scale=4 le dice a JPA que la columna es NUMERIC(19,4): coincide con lo que Flyway creó (por eso ddl-auto: validate pasa). @Enumerated(STRING) guarda el nombre del enum, no su posición: si mañana reordenas el enum, tus datos no se corrompen.",
+          },
+          {
+            title: "Signo del importe: una convención, aplicada siempre",
+            text: "Decisión de diseño explícita: un GASTO es negativo (-12,90) y un INGRESO es positivo (+1.800,00). Con esta única convención, el saldo es literalmente la SUMA de todos los importes, y 'lo gastado' es la suma de los negativos. Documenta la convención y respétala en todo el servicio: la mitad de los bugs de dinero vienen de mezclar criterios de signo.",
+            why: "Que el saldo sea 'SUM(amount)' sin ramas ni valores absolutos hace las agregaciones de la lección 6 triviales y difíciles de equivocar. Una buena convención elimina clases enteras de bugs.",
+          },
+          {
+            title: "Por qué la fecha va en UTC (Instant), no en hora local",
+            conceptId: "time-utc",
+            text: "occurredAt es un Instant (columna TIMESTAMPTZ). Un movimiento ocurre en un instante único del tiempo; guardarlo en 'hora local' pierde la referencia y hace que los resúmenes mensuales fallen en los bordes del mes según la zona horaria. Guardas UTC y conviertes a la zona del usuario SOLO al mostrar. Usa java.time (Instant, LocalDate), nunca la vieja java.util.Date.",
+            why: "Un banco que agrupa mal los movimientos por día porque confundió zonas horarias tiene un problema serio. Guardar en UTC es la regla universal y demuestra que piensas en producción global.",
+          },
+        ],
+        checkpoint: {
+          text: "Ejecutas el snippet de 0.1 + 0.2 y ves el error del double con tus ojos. La entidad Transaction usa BigDecimal (NUMERIC 19,4), enum STRING e Instant. Guardas un movimiento de -12,90 € y al leerlo recuperas EXACTAMENTE -12,9000, sin ruido decimal. Sabrías explicar por qué cada tipo es el correcto.",
+        },
+        goal: "Modelar dinero, moneda y tiempo con la exactitud que exige la banca",
+        recruiter: "Por qué el dinero es BigDecimal/NUMERIC y nunca double, y por qué las fechas van en UTC",
+        isNew: true,
+      },
+      {
+        id: 55,
+        title: "Ingesta idempotente de movimientos",
+        build:
+          "Construyes el endpoint que importa movimientos. La clave: hacerlo IDEMPOTENTE, para que si el cliente reintenta (y en banca reintenta), el mismo movimiento no entre dos veces. Sin esto, un fallo de red duplica dinero.",
+        steps: [
+          {
+            title: "El problema: la red falla y el cliente reintenta",
+            conceptId: "idempotency",
+            text: "Imagina: el cliente envía 50 movimientos, tu servidor los guarda, pero la respuesta se pierde por un corte de red. El cliente no sabe si funcionó, así que reintenta... y ahora tienes 100 movimientos, la mitad duplicados. En una app de tareas es molesto; en un banco es dinero fantasma. La solución: cada movimiento trae un identificador único del origen (externalId), y tu servicio garantiza que ese id solo se procesa una vez.",
+            why: "POST no es idempotente por naturaleza (cada llamada crea algo). Por eso hay que HACERLO idempotente a propósito. GET/PUT/DELETE ya lo son; POST necesita esta protección explícita.",
+          },
+          {
+            title: "El DTO de entrada, validado",
+            conceptId: "bean-validation",
+            text: "Lo que entra se valida en la frontera: sin externalId no hay idempotencia posible, sin importe no hay movimiento. Un record con anotaciones de validación deja claro el contrato.",
+            file: "src/main/java/com/bankinsights/transaction/dto/ImportTransactionRequest.java",
+            code: {
+              lang: "java",
+              content: `public record ImportTransactionRequest(
+    @NotBlank String externalId,          // sin esto no hay idempotencia
+    @NotNull  BigDecimal amount,          // + ingreso / - gasto
+    @NotBlank String merchant,
+    @NotNull  Instant occurredAt          // en UTC
+) {}`,
+            },
+          },
+          {
+            title: "La defensa de fondo: un UNIQUE en la base de datos",
+            text: "La idempotencia se garantiza en la capa MÁS fiable: la base de datos. El UNIQUE (account_id, external_id) que creaste en Flyway (lección 2) hace FÍSICAMENTE imposible que entren dos movimientos con el mismo origen en la misma cuenta, pase lo que pase con la concurrencia. El código de arriba es la primera línea; la BD es la red de seguridad.",
+            why: "Comprobar en Java 'si no existe, inserta' NO basta: dos peticiones simultáneas pueden pasar la comprobación a la vez y ambas insertar. El UNIQUE de la BD es lo único que aguanta bajo concurrencia real. Defensa en profundidad.",
+          },
+          {
+            title: "El service: comprobar, insertar y tratar el duplicado",
+            conceptId: "service",
+            text: "El service recorre el lote. Para cada movimiento: si ya existe ese externalId, lo salta (idempotente); si no, lo guarda. Y aunque dos peticiones corran a la vez, el UNIQUE lanza una excepción que capturas y tratas como 'ya estaba', no como error.",
+            file: "src/main/java/com/bankinsights/transaction/ImportService.java",
+            code: {
+              lang: "java",
+              content: `@Service
+@RequiredArgsConstructor
+public class ImportService {
+
+    private final TransactionRepository txRepo;
+
+    @Transactional
+    public ImportResult importBatch(Account account,
+                                    List<ImportTransactionRequest> batch) {
+        int created = 0, skipped = 0;
+        for (var req : batch) {
+            // 1ª línea: ¿ya lo tengo? (rápido, evita el 99% de duplicados)
+            if (txRepo.existsByAccountIdAndExternalId(account.getId(), req.externalId())) {
+                skipped++;
+                continue;
+            }
+            try {
+                txRepo.save(toEntity(account, req));   // categoriza en lección 5
+                created++;
+            } catch (DataIntegrityViolationException dup) {
+                // red de seguridad: dos peticiones a la vez chocaron con el UNIQUE
+                skipped++;
+            }
+        }
+        return new ImportResult(created, skipped);   // "creados 48, duplicados 2"
+    }
+}`,
+            },
+            why: "Devolver un resumen ('creados/duplicados') en vez de fallar hace la API amable con los reintentos: el cliente puede reenviar el lote entero sin miedo, que solo entrará lo nuevo. Eso es una API idempotente de verdad.",
+          },
+          {
+            title: "El controller: recibir el lote",
+            text: "El controller solo recibe y delega. La cuenta NO viene en el body (el cliente podría mentir): se deriva del usuario autenticado, algo que blindamos en la lección 8. Por ahora, la ingesta ya es segura frente a duplicados.",
+            file: "src/main/java/com/bankinsights/transaction/TransactionController.java",
+            code: {
+              lang: "java",
+              content: `@RestController
+@RequestMapping("/api/accounts/{accountId}/transactions")
+@RequiredArgsConstructor
+public class TransactionController {
+
+    private final ImportService importService;
+    private final AccountService accountService;
+
+    @PostMapping("/import")
+    public ImportResult importTransactions(
+            @PathVariable Long accountId,
+            @Valid @RequestBody List<@Valid ImportTransactionRequest> batch) {
+        Account account = accountService.getOwned(accountId);   // seguridad en lección 8
+        return importService.importBatch(account, batch);
+    }
+}`,
+            },
+          },
+        ],
+        checkpoint: {
+          text: "Importas un lote de 3 movimientos: respuesta 'creados 3, duplicados 0'. Reenvías EXACTAMENTE el mismo lote: 'creados 0, duplicados 3', y en la BD siguen habiendo solo 3. Has hecho un POST idempotente: reintentar es seguro. Eso es una API lista para el mundo real.",
+        },
+        goal: "Ingesta que se puede reintentar sin duplicar dinero",
+        recruiter: "Cómo garantizas idempotencia en un POST y por qué el UNIQUE de la BD es imprescindible",
+        isNew: true,
+      },
+      {
+        id: 56,
+        title: "Categorizar el gasto (reglas claras, no magia)",
+        build:
+          "Cada movimiento entra con una categoría (GROCERIES, TRANSPORT, LEISURE...) para que los insights tengan sentido. Lo resuelves con reglas explícitas y comprensibles, y entiendes por qué se categoriza al ingerir y no al consultar.",
+        steps: [
+          {
+            title: "Las categorías como enum",
+            conceptId: "enum-basic",
+            text: "Un conjunto FIJO y conocido de categorías es justo lo que modela un enum: el compilador impide inventar una categoría inexistente, y guardado como STRING queda legible en la BD. Empieza con pocas y bien elegidas.",
+            file: "src/main/java/com/bankinsights/transaction/Category.java",
+            code: {
+              lang: "java",
+              content: `public enum Category {
+    GROCERIES,     // supermercado
+    TRANSPORT,     // gasolina, metro, taxi
+    LEISURE,       // restaurantes, ocio
+    BILLS,         // recibos, suministros
+    INCOME,        // nómina, ingresos
+    OTHER          // lo que no encaja (nunca falla)
+}`,
+            },
+          },
+          {
+            title: "Categorizar con reglas explícitas",
+            text: "La categoría se deduce del comercio con reglas simples y legibles: si el comercio contiene 'mercadona' o 'lidl' → GROCERIES. Empiezas con un mapa de palabras clave. Nada de IA ni magia: reglas que cualquiera puede leer, auditar y corregir.",
+            file: "src/main/java/com/bankinsights/transaction/CategoryResolver.java",
+            code: {
+              lang: "java",
+              content: `@Component
+public class CategoryResolver {
+
+    // palabra clave del comercio -> categoría
+    private static final Map<String, Category> RULES = Map.of(
+        "mercadona", Category.GROCERIES,
+        "lidl",      Category.GROCERIES,
+        "repsol",    Category.TRANSPORT,
+        "uber",      Category.TRANSPORT,
+        "netflix",   Category.LEISURE,
+        "endesa",    Category.BILLS
+    );
+
+    public Category resolve(String merchant, BigDecimal amount) {
+        if (amount.signum() > 0) return Category.INCOME;   // positivo = ingreso
+        String m = merchant.toLowerCase();
+        return RULES.entrySet().stream()
+            .filter(e -> m.contains(e.getKey()))
+            .map(Map.Entry::getValue)
+            .findFirst()
+            .orElse(Category.OTHER);                       // sin regla -> OTHER
+    }
+}`,
+            },
+            why: "OTHER como red de seguridad es una decisión de diseño: NUNCA falla la ingesta por no saber categorizar. Un movimiento sin categorizar sigue contando en el saldo; simplemente cae en 'otros'. La ingesta jamás se rompe por esto.",
+          },
+          {
+            title: "Por qué categorizar al ESCRIBIR, no al leer",
+            text: "Podrías categorizar cada vez que consultas un informe, pero se recalcularía lo mismo una y otra vez. Lo haces UNA vez, al ingerir, y guardas la categoría en la fila. Así la lectura (los insights) es un simple GROUP BY por una columna ya lista: rapidísimo. Es el principio de 'trabaja al escribir para que leer sea barato', y encaja perfecto con un servicio que se lee mucho más de lo que se escribe.",
+            why: "Esta decisión (calcular al escribir vs al leer) es exactamente el tipo de razonamiento que demuestra que piensas en rendimiento y no solo en 'que funcione'. Conecta con la separación lectura/escritura de la lección 1.",
+          },
+          {
+            title: "Enganchar la categorización en la ingesta",
+            text: "Vuelve al toEntity de la lección 4 y usa el resolver: cada movimiento entra ya con su categoría calculada.",
+            file: "ImportService.java · toEntity(...)",
+            code: {
+              lang: "java",
+              content: `private Transaction toEntity(Account account, ImportTransactionRequest req) {
+    var tx = new Transaction();
+    tx.setAccount(account);
+    tx.setExternalId(req.externalId());
+    tx.setAmount(req.amount());
+    tx.setMerchant(req.merchant());
+    tx.setOccurredAt(req.occurredAt());
+    tx.setCategory(categoryResolver.resolve(req.merchant(), req.amount())); // <--
+    return tx;
+}`,
+            },
+          },
+        ],
+        checkpoint: {
+          text: "Importas movimientos de 'Mercadona' (-30 €), 'Netflix' (-12,99 €) y 'Nómina' (+1.800 €): quedan como GROCERIES, LEISURE e INCOME. Uno de 'Comercio Raro' cae en OTHER sin romper nada. La categoría queda guardada en la fila, lista para agregar.",
+        },
+        goal: "Enriquecer cada movimiento con una categoría útil y auditable, al ingerir",
+        recruiter: "Por qué categorizas al escribir (no al leer) y por qué reglas explícitas antes que 'IA'",
+      },
+      {
+        id: 57,
+        title: "El motor de insights: agregaciones y proyecciones",
+        build:
+          "El corazón del valor del servicio: los informes. Resumen mensual, gasto por categoría y saldo. Y la lección técnica clave: haces que POSTGRES agregue (SUM, GROUP BY) y te devuelva proyecciones, en vez de traer miles de filas a Java y sumarlas.",
+        steps: [
+          {
+            title: "El principio: que agregue la base de datos",
+            conceptId: "projection",
+            text: "Tentación de junior: findAll(), traer todas las transacciones a memoria y sumarlas con un bucle o un stream. Con pocos datos funciona; con un año de movimientos, traes miles de filas para devolver un solo número. La base de datos está HECHA para agregar: le pides SUM/GROUP BY y te devuelve solo el resultado. Recoges ese resultado en una proyección (un record o interface), no en la entidad.",
+            why: "'Agrega en la BD, no en la aplicación' es una de las diferencias más visibles entre un backend junior y uno con criterio. Mover 10.000 filas por la red para sumar es justo lo que un revisor señalaría.",
+          },
+          {
+            title: "Las proyecciones (los DTOs del informe)",
+            text: "Cada informe tiene su forma de salida. Son records de solo lectura que el JPQL rellenará directamente. No son entidades: son 'vistas' calculadas.",
+            file: "insights/dto/",
+            code: {
+              lang: "java",
+              content: `// gasto agregado de una categoría
+public record CategorySpend(Category category, BigDecimal total) {}
+
+// resumen de un mes
+public record MonthlySummary(
+    int year, int month,
+    BigDecimal income,      // suma de ingresos
+    BigDecimal expenses,    // suma de gastos (negativos)
+    BigDecimal net          // income + expenses
+) {}`,
+            },
+          },
+          {
+            title: "Las queries de agregación (JPQL con constructor)",
+            conceptId: "jpql",
+            text: "En el repositorio escribes JPQL que agrupa y suma, y con 'SELECT new ...(...)' haces que el resultado se construya directamente en tu proyección. La BD hace el trabajo pesado; tú recibes justo lo que necesitas mostrar.",
+            file: "src/main/java/com/bankinsights/transaction/TransactionRepository.java",
+            code: {
+              lang: "java",
+              content: `public interface TransactionRepository extends JpaRepository<Transaction, Long> {
+
+    boolean existsByAccountIdAndExternalId(Long accountId, String externalId);
+
+    // GASTO POR CATEGORÍA en un rango: la BD agrupa y suma
+    @Query("""
+        SELECT new com.bankinsights.insights.dto.CategorySpend(t.category, SUM(t.amount))
+        FROM Transaction t
+        WHERE t.account.id = :accountId
+          AND t.occurredAt BETWEEN :from AND :to
+          AND t.amount < 0
+        GROUP BY t.category
+        ORDER BY SUM(t.amount) ASC
+        """)
+    List<CategorySpend> spendByCategory(Long accountId, Instant from, Instant to);
+
+    // SALDO: una sola suma, no traer nada más
+    @Query("SELECT COALESCE(SUM(t.amount), 0) FROM Transaction t WHERE t.account.id = :accountId")
+    BigDecimal balance(Long accountId);
+}`,
+            },
+            why: "COALESCE(..., 0) evita que una cuenta sin movimientos devuelva null (y reviente al operar). Detalles como este son la diferencia entre 'funciona en mi demo' y 'aguanta datos reales'. El BETWEEN + < 0 aprovecha el índice de la lección 7.",
+          },
+          {
+            title: "El service y el controller de insights",
+            text: "El InsightsService orquesta las queries y compone el resumen; el controller expone los endpoints de lectura. Nada de lógica pesada: los números los da la BD.",
+            file: "insights/InsightsService.java + InsightsController.java",
+            code: {
+              lang: "java",
+              content: `@Service
+@RequiredArgsConstructor
+public class InsightsService {
+    private final TransactionRepository txRepo;
+
+    public List<CategorySpend> spendByCategory(Long accountId, YearMonth month) {
+        var range = utcRange(month);                 // [inicio, fin] del mes en UTC
+        return txRepo.spendByCategory(accountId, range.from(), range.to());
+    }
+
+    public BigDecimal balance(Long accountId) {
+        return txRepo.balance(accountId);
+    }
+}
+
+// --- controller ---
+@GetMapping("/api/accounts/{accountId}/insights/by-category")
+public List<CategorySpend> byCategory(@PathVariable Long accountId,
+                                      @RequestParam YearMonth month) {
+    accountService.getOwned(accountId);              // seguridad (lección 8)
+    return insightsService.spendByCategory(accountId, month);
+}`,
+            },
+          },
+        ],
+        checkpoint: {
+          text: "GET .../insights/by-category?month=2026-01 devuelve una lista tipo [{GROCERIES, -340.00}, {TRANSPORT, -85.50}] calculada por Postgres, no en Java. GET .../insights/balance devuelve la suma exacta en BigDecimal. Miras el log (show-sql): ves UN SELECT con GROUP BY, no miles de filas viajando.",
+        },
+        goal: "Informes calculados por la base de datos y devueltos como proyecciones",
+        recruiter: "Por qué agregas en la BD con GROUP BY en vez de traer filas y sumar en Java",
+        isNew: true,
+      },
+      {
+        id: 58,
+        title: "Rendimiento: índices, paginación y caché",
+        build:
+          "Haces que el servicio aguante datos reales. Un índice para que las consultas por fecha no escaneen toda la tabla, paginación para el listado de movimientos, y una caché para el resumen mensual que se pide mucho y cambia poco.",
+        steps: [
+          {
+            title: "El índice que necesita este servicio",
+            conceptId: "db-index",
+            text: "Casi TODA consulta del servicio es 'movimientos de esta cuenta en este rango de fechas'. Sin índice, Postgres lee la tabla entera cada vez (full scan): con millones de filas, se arrastra. Un índice en (account_id, occurred_at) lleva directo a las filas justas. Lo añades como una migración Flyway nueva (el esquema evoluciona versionado).",
+            file: "src/main/resources/db/migration/V3__indexes.sql",
+            code: {
+              lang: "sql",
+              content: `-- casi todo se filtra por cuenta + fecha: este índice lo cubre
+CREATE INDEX idx_tx_account_date ON transaction (account_id, occurred_at);
+
+-- el UNIQUE de external_id ya crea su propio índice (idempotencia)`,
+            },
+            why: "El ORDEN de las columnas importa: (account_id, occurred_at) sirve para filtrar por cuenta Y por rango de fecha; al revés no. Verificas que se usa poniendo EXPLAIN ANALYZE delante de la query: debe decir 'Index Scan', no 'Seq Scan'.",
+          },
+          {
+            title: "Paginar el listado de movimientos",
+            conceptId: "pageable",
+            text: "El histórico de una cuenta puede tener miles de movimientos: jamás los devuelves todos de golpe. Pageable pagina en la BD (LIMIT/OFFSET) y Page<T> añade los metadatos (total, páginas). Es lo mismo que hiciste en el Módulo 1, aplicado al recurso más grande del servicio.",
+            file: "TransactionController.java",
+            code: {
+              lang: "java",
+              content: `@GetMapping
+public Page<TransactionResponse> list(
+        @PathVariable Long accountId,
+        @PageableDefault(size = 20, sort = "occurredAt",
+                         direction = Sort.Direction.DESC) Pageable pageable) {
+    accountService.getOwned(accountId);
+    return txRepo.findByAccountId(accountId, pageable).map(TransactionResponse::from);
+}`,
+            },
+            why: "El sort por occurredAt DESC (lo más reciente primero) se apoya en el índice que acabas de crear: paginar y ordenar salen gratis porque el índice ya tiene ese orden.",
+          },
+          {
+            title: "Cachear el resumen mensual",
+            conceptId: "caching",
+            text: "El resumen de enero de una cuenta es caro de calcular pero, una vez cerrado el mes, no cambia. Cachearlo evita recalcular lo mismo en cada visita al dashboard. Añades @Cacheable con la cuenta y el mes como clave.",
+            file: "InsightsService.java",
+            code: {
+              lang: "java",
+              content: `@Cacheable(value = "monthlySummary", key = "#accountId + '-' + #month")
+public MonthlySummary monthlySummary(Long accountId, YearMonth month) {
+    var range = utcRange(month);
+    return txRepo.monthlySummary(accountId, range.from(), range.to());
+}`,
+            },
+          },
+          {
+            title: "El problema real de la caché: invalidarla",
+            text: "Cachear es fácil; el problema difícil es saber CUÁNDO tirar la copia. Si entra un movimiento nuevo de enero, el resumen de enero cacheado quedó obsoleto: hay que borrarlo (@CacheEvict) para no servir datos viejos. Toda caché sin plan de invalidación acaba mintiendo.",
+            file: "ImportService.java",
+            code: {
+              lang: "java",
+              content: `// al importar movimientos, invalida los resúmenes cacheados de esa cuenta
+@CacheEvict(value = "monthlySummary", allEntries = true)
+@Transactional
+public ImportResult importBatch(Account account, List<ImportTransactionRequest> batch) {
+    // ... (lección 4)
+}`,
+            },
+            why: "Empiezas con una caché en memoria (Caffeine), suficiente para un servicio. Si algún día escalas a varias instancias, la caché pasa a Redis (compartida). Saber que la invalidación es 'el problema difícil' es lo que demuestra que entiendes la caché, no solo que la sabes activar.",
+          },
+        ],
+        checkpoint: {
+          text: "Con EXPLAIN ANALYZE ves 'Index Scan' en las consultas por fecha (no 'Seq Scan'). El listado devuelve páginas de 20 ordenadas por fecha. Pides dos veces el mismo resumen mensual: el segundo no genera SQL (viene de caché). Importas un movimiento y el resumen se recalcula (la caché se invalidó). El servicio ya escala.",
+        },
+        goal: "Un servicio que responde rápido con volúmenes reales de datos",
+        recruiter: "Qué índices pondrías y por qué, y cuál es el problema difícil de una caché",
+      },
+      {
+        id: 59,
+        title: "Seguridad: cada usuario ve SOLO lo suyo (JWT)",
+        build:
+          "Reutilizas la seguridad JWT del Módulo 3, pero con el matiz que en banca lo es TODO: no basta con que el usuario esté autenticado; hay que garantizar que solo accede a SUS cuentas. Blindas contra el ataque más típico: pedir la cuenta de otro por la URL.",
+        steps: [
+          {
+            title: "Autenticación vs autorización (no son lo mismo)",
+            conceptId: "stateless-auth",
+            text: "AUTENTICACIÓN = 'quién eres' (el JWT lo demuestra: lo montaste en el Módulo 3). AUTORIZACIÓN = 'a qué TIENES derecho'. En banca el fallo grave no suele ser dejar entrar a un desconocido, sino dejar que un usuario válido vea datos de OTRO. Tener un token correcto no te da derecho a la cuenta 7 si no es tuya.",
+            why: "Este matiz —estar autenticado no es estar autorizado para ESE recurso— es una de las preguntas favoritas en entrevistas de seguridad. En banca, confundirlos es un incidente de datos.",
+          },
+          {
+            title: "El ataque a evitar: IDOR (pedir la cuenta de otro)",
+            text: "El endpoint es /api/accounts/{accountId}/... Si confías en ese accountId a ciegas, cualquiera logueado prueba /api/accounts/8/... y ve la cuenta ajena. Se llama IDOR (Insecure Direct Object Reference) y es de los fallos más comunes y más graves. La defensa: NUNCA confíes en el id de la URL sin comprobar que el recurso pertenece a quien pregunta.",
+            why: "Cambiar un número en una URL para ver datos de otro es un ejercicio de examen de seguridad. Un servicio de banca que cae en esto no llega a producción.",
+          },
+          {
+            title: "La comprobación de propiedad, en un solo sitio",
+            conceptId: "security-context",
+            text: "El usuario autenticado se saca del token (SecurityContext), no de un parámetro. Un único método getOwned(accountId) carga la cuenta Y comprueba que su dueño es el usuario actual; si no, 404 (ni siquiera confirmas que la cuenta existe). Todos los endpoints pasan por aquí: la regla vive en un sitio, no repartida.",
+            file: "src/main/java/com/bankinsights/account/AccountService.java",
+            code: {
+              lang: "java",
+              content: `@Service
+@RequiredArgsConstructor
+public class AccountService {
+    private final AccountRepository accountRepo;
+
+    public Account getOwned(Long accountId) {
+        String email = SecurityContextHolder.getContext()
+                .getAuthentication().getName();          // del JWT, no de la URL
+
+        return accountRepo.findById(accountId)
+            .filter(a -> a.getOwnerEmail().equals(email))  // ¿es SUYA?
+            .orElseThrow(() -> new ResourceNotFoundException("Cuenta no encontrada"));
+    }
+}`,
+            },
+            why: "Devolver 404 (y no 403) cuando la cuenta es de otro es una decisión deliberada: un 403 confirmaría que esa cuenta EXISTE. Con 404 no filtras ni siquiera esa información. Detalle pequeño, mentalidad de seguridad grande.",
+          },
+          {
+            title: "Todo endpoint deriva la cuenta de aquí",
+            text: "Fíjate en que en las lecciones anteriores TODOS los métodos llamaban a accountService.getOwned(accountId) antes de hacer nada. No era decorativo: es la línea que impide que un usuario toque datos de otro. La seguridad no es una feature aparte, está tejida en cada endpoint.",
+          },
+        ],
+        checkpoint: {
+          text: "Con el token del usuario A pides SU cuenta: 200 y ves tus movimientos. Con el mismo token pides la cuenta del usuario B (cambiando el id en la URL): 404, como si no existiera. Sin token: 401. Un usuario jamás puede alcanzar datos de otro. Eso es seguridad de banca.",
+        },
+        goal: "Aislamiento total por usuario: nadie accede a datos ajenos",
+        recruiter: "Qué es un IDOR y cómo garantizas que un usuario solo accede a SUS recursos",
+        isNew: true,
+      },
+      {
+        id: 60,
+        title: "Contrato de errores: validación + ProblemDetail (RFC-7807)",
+        build:
+          "Haces que la API falle de forma profesional: entradas inválidas rechazadas con mensajes claros y TODOS los errores con el mismo formato estándar (ProblemDetail), para que el frontend y otros servicios sepan siempre qué esperar.",
+        steps: [
+          {
+            title: "Validar en la frontera",
+            conceptId: "bean-validation",
+            text: "Ya anotaste el DTO de importación (@NotBlank, @NotNull). Con @Valid en el controller, un movimiento sin externalId o sin importe se rechaza ANTES de tocar la lógica. La regla: los datos malos no entran; se paran en la puerta.",
+          },
+          {
+            title: "Un formato de error estándar: ProblemDetail",
+            conceptId: "problem-detail",
+            text: "En vez de inventar tu propio JSON de error, usas el estándar RFC-7807 (ProblemDetail), que Spring Boot ya soporta. Un consumidor de tu API —un frontend, otro servicio— sabe leerlo sin documentación especial: siempre trae type, title, status y detail.",
+            file: "src/main/java/com/bankinsights/config/GlobalExceptionHandler.java",
+            code: {
+              lang: "java",
+              content: `@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ProblemDetail notFound(ResourceNotFoundException ex) {
+        var pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        pd.setTitle("Recurso no encontrado");
+        return pd;
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ProblemDetail invalid(MethodArgumentNotValidException ex) {
+        String detail = ex.getBindingResult().getFieldErrors().stream()
+            .map(e -> e.getField() + ": " + e.getDefaultMessage())
+            .collect(Collectors.joining(", "));
+        var pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
+        pd.setTitle("Datos inválidos");
+        return pd;
+    }
+}`,
+            },
+            why: "Un formato de error consistente y estándar es lo que hace que tu API sea integrable. Si cada endpoint devolviera errores con forma distinta, cada consumidor tendría que adivinar. RFC-7807 es el lenguaje común.",
+          },
+          {
+            title: "Nunca filtres detalles internos en el error",
+            text: "Un error jamás debe devolver un stack trace, una query SQL o un mensaje interno: eso es información que un atacante agradece y que en banca es una fuga. El manejador global convierte cualquier excepción inesperada en un 500 genérico ('Error interno'), mientras que el detalle real va SOLO a tus logs (con su traceId).",
+            why: "Separar 'lo que ve el cliente' (mensaje limpio) de 'lo que ves tú' (log completo) es a la vez seguridad y buena observabilidad. El cliente recibe un mensaje útil pero inofensivo; tú tienes todo para depurar.",
+          },
+        ],
+        checkpoint: {
+          text: "POST /import con un movimiento sin externalId → 400 con un ProblemDetail claro ('externalId: no debe estar vacío'). GET de una cuenta ajena → 404 en formato ProblemDetail. Provocas un error inesperado → 500 genérico para el cliente, pero el detalle completo aparece en tus logs. La API falla de forma predecible y segura.",
+        },
+        goal: "Errores consistentes, estándar y que no filtran información interna",
+        recruiter: "Qué es RFC-7807/ProblemDetail y por qué nunca devuelves stack traces al cliente",
+      },
+      {
+        id: 61,
+        title: "Tests que dan confianza (no cobertura por cobertura)",
+        build:
+          "Testeas lo que de verdad importa en este servicio: que las CUENTAS del dinero cuadran, que la ingesta es idempotente y que la seguridad aísla usuarios. Aplicas la pirámide de tests con criterio, no persiguiendo un número de cobertura.",
+        steps: [
+          {
+            title: "Qué merece un test aquí (y qué no)",
+            conceptId: "junit-mockito",
+            text: "No testeas getters ni el framework. En un servicio de banca priorizas lo que causaría un incidente si fallara: 1) el cálculo del dinero (agregaciones, signos), 2) la idempotencia de la ingesta, 3) el aislamiento por usuario. Esos son los tests que darías la cara por ellos.",
+            why: "'¿Qué testearías de este servicio?' es una pregunta de entrevista. Responder 'lo que rompería el negocio: las cuentas del dinero, los duplicados y la seguridad' demuestra criterio, no obsesión por el 100% de cobertura.",
+          },
+          {
+            title: "Test unitario: la aritmética del dinero",
+            text: "El cálculo puro (resumen, saldo, signos) se testea sin base de datos: rápido y directo. Aquí es donde compruebas que income + expenses = net al céntimo y que BigDecimal se comporta como esperas.",
+            file: "src/test/java/.../InsightsCalculationTest.java",
+            code: {
+              lang: "java",
+              content: `@Test
+void net_es_ingresos_menos_gastos_al_centimo() {
+    var income   = new BigDecimal("1800.00");
+    var expenses = new BigDecimal("-425.90");    // gastos negativos
+
+    var net = income.add(expenses);
+
+    assertThat(net).isEqualByComparingTo("1374.10");   // exacto, sin ruido
+}`,
+            },
+            why: "isEqualByComparingTo (no equals) compara el VALOR, no la escala: 1374.10 y 1374.1000 son iguales en valor. Conocer esa distinción de BigDecimal en los tests es un detalle que delata experiencia real.",
+          },
+          {
+            title: "Test de repositorio: la agregación de verdad",
+            text: "La query de GROUP BY se testea contra una base de datos real (Testcontainers levanta un Postgres efímero en Docker) o al menos una en memoria. Insertas movimientos conocidos y compruebas que spendByCategory devuelve los totales correctos.",
+            file: "src/test/java/.../TransactionRepositoryTest.java",
+            code: {
+              lang: "java",
+              content: `@DataJpaTest      // carga solo la capa de persistencia, rápido
+class TransactionRepositoryTest {
+
+    @Test
+    void agrupa_el_gasto_por_categoria() {
+        // dado: 2 compras GROCERIES (-10 y -20) y 1 TRANSPORT (-5)
+        // cuando: spendByCategory(cuenta, mes)
+        // entonces: GROCERIES = -30, TRANSPORT = -5
+    }
+}`,
+            },
+            why: "Testear la agregación contra un Postgres real (Testcontainers) atrapa lo que un mock jamás vería: un COALESCE mal puesto, un signo, una fila que el GROUP BY agrupa distinto. El dinero se testea contra la BD de verdad.",
+          },
+          {
+            title: "Test de idempotencia y de seguridad",
+            text: "Dos tests que valen oro: importar el mismo lote dos veces y comprobar que no se duplica; y pedir la cuenta de otro usuario y comprobar que devuelve 404. Son las dos reglas de banca convertidas en red de seguridad automática.",
+            file: "src/test/java/.../ImportIdempotencyTest.java",
+            code: {
+              lang: "java",
+              content: `@Test
+void reimportar_el_mismo_lote_no_duplica() {
+    importService.importBatch(cuenta, lote);
+    importService.importBatch(cuenta, lote);   // otra vez, a propósito
+    assertThat(txRepo.count()).isEqualTo(lote.size());   // no se duplicó
+}`,
+            },
+          },
+        ],
+        checkpoint: {
+          text: "./mvnw test pasa en verde. Tienes tests que fallarían si alguien rompiera el cálculo del dinero, la idempotencia o el aislamiento por usuario. No persigues un porcentaje: cubres exactamente lo que causaría un incidente. Esos tests son tu red de seguridad para tocar el código sin miedo.",
+        },
+        goal: "Cubrir con tests lo que de verdad rompería el negocio",
+        recruiter: "Qué priorizas testear en un servicio financiero y por qué (no la cobertura por sí misma)",
+      },
+      {
+        id: 62,
+        title: "Empaquetar con Docker y DESPLEGAR de verdad",
+        build:
+          "El paso que convierte tu proyecto de GitHub en algo que un recruiter puede ABRIR: metes el servicio en una imagen Docker y lo despliegas en una plataforma (Render/Railway/Fly.io) con un Postgres gestionado. Una URL pública, funcionando.",
+        steps: [
+          {
+            title: "Empaquetar en una imagen (Dockerfile multi-stage)",
+            conceptId: "dockerfile",
+            text: "Reutilizas lo del Módulo 5: un Dockerfile de dos etapas. La primera COMPILA el .jar con Maven; la segunda solo copia ese .jar sobre un JRE ligero. Así la imagen final no lleva Maven ni el código fuente: es pequeña y segura.",
+            file: "Dockerfile",
+            code: {
+              lang: "dockerfile",
+              content: `# --- etapa 1: construir el .jar ---
+FROM eclipse-temurin:21-jdk AS build
+WORKDIR /app
+COPY . .
+RUN ./mvnw -q clean package -DskipTests
+
+# --- etapa 2: imagen final, solo lo necesario ---
+FROM eclipse-temurin:21-jre
+WORKDIR /app
+COPY --from=build /app/target/*.jar app.jar
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "app.jar"]`,
+            },
+            why: "La imagen final parte de un JRE (solo ejecuta), no de un JDK (compila): menos tamaño y menos superficie de ataque. Es exactamente el tipo de decisión que se espera en producción.",
+          },
+          {
+            title: "La config sensible va por variables de entorno, nunca en el repo",
+            conceptId: "config-externalized",
+            text: "Recuerda el application.yml de la lección 2: la URL, el usuario y la contraseña de la BD se leen de \${DB_URL}, \${DB_USER}, \${DB_PASSWORD}. En el despliegue, la plataforma te deja definir esas variables como SECRETOS. Tu código y tu repo nunca contienen una credencial. Es 12-factor, y en banca es obligatorio.",
+            why: "Un secreto commiteado en Git es un incidente de seguridad clásico (queda en el historial para siempre). Externalizar la config es lo que permite que la MISMA imagen corra en local y en la nube cambiando solo variables.",
+          },
+          {
+            title: "Desplegar: contenedor + Postgres gestionado",
+            conceptId: "paas-deploy",
+            text: "El flujo real, plataforma aparte: (1) conectas tu repo de GitHub; la plataforma detecta el Dockerfile y construye la imagen. (2) Creas un Postgres gestionado (la plataforma lo respalda y parchea). (3) Defines las variables/secretos: DB_URL/DB_USER/DB_PASSWORD apuntando a ese Postgres, y SPRING_PROFILES_ACTIVE=prod. (4) Al arrancar, Flyway aplica tus migraciones sobre la BD gestionada: el esquema se crea solo, versionado. (5) La plataforma queda escuchando en una URL pública.",
+            code: {
+              lang: "text",
+              content: `Variables de entorno en la plataforma (como SECRETOS):
+  DB_URL=jdbc:postgresql://<host-gestionado>:5432/bankinsights
+  DB_USER=...
+  DB_PASSWORD=...            <- secreto, nunca en el repo
+  SPRING_PROFILES_ACTIVE=prod
+
+Al desplegar, en los logs verás:
+  Flyway: Successfully applied 3 migrations   <- el esquema se creó solo
+  Tomcat started on port 8080
+  Started BankInsightsApplication`,
+            },
+          },
+          {
+            title: "El health check que la plataforma vigila",
+            conceptId: "actuator",
+            text: "Añadiste Actuator en la lección 2. La plataforma usa /actuator/health para saber si tu servicio está VIVO: si responde 200, le manda tráfico; si no, lo reinicia. Es el mismo endpoint de observabilidad del Módulo 7, ahora cumpliendo una función concreta en el despliegue.",
+            why: "Sin un health check, la plataforma no sabe si tu app arrancó bien o se colgó. Con él, el despliegue se auto-vigila. Es la pieza que cierra el círculo entre 'lo hice observable' y 'la plataforma lo aprovecha'.",
+          },
+          {
+            title: "La prueba de humo: funciona en internet",
+            text: "Con la URL pública, repites contra ella lo que probabas en local: importas un lote de movimientos y pides los insights. Si responde igual que en tu máquina, lo has conseguido: tu servicio está desplegado y accesible para cualquiera con el enlace.",
+            code: {
+              lang: "bash",
+              content: `# contra tu URL desplegada (no localhost):
+curl https://bank-insights.onrender.com/actuator/health
+# {"status":"UP"}
+
+curl -X POST https://bank-insights.onrender.com/api/accounts/1/transactions/import \\
+  -H "Authorization: Bearer <tu-jwt>" \\
+  -H "Content-Type: application/json" \\
+  -d '[{"externalId":"tx-1","amount":-12.90,"merchant":"Mercadona","occurredAt":"2026-01-03T10:00:00Z"}]'`,
+            },
+          },
+        ],
+        checkpoint: {
+          text: "Tu servicio corre en una URL pública. /actuator/health responde UP. Importas movimientos contra la URL real y pides los insights: funciona exactamente igual que en local. En los logs de la plataforma ves a Flyway creando el esquema sobre el Postgres gestionado. Ya no es 'código en mi máquina': es un servicio en internet que un recruiter puede abrir.",
+        },
+        goal: "Un servicio desplegado, con URL pública, BD gestionada y secretos externalizados",
+        recruiter: "Cómo desplegaste el servicio: imagen Docker, config por variables/secretos y Postgres gestionado",
+        isNew: true,
+      },
+      {
+        id: 63,
+        title: "Cierre: portfolio y entrevista de banca junior",
+        build:
+          "Conviertes el proyecto en munición de entrevista. Un README que lo vende, un diagrama que se entiende de un vistazo, y un discurso donde justificas cada decisión —incluidas sus limitaciones— como lo haría alguien que sabe de qué habla.",
+        steps: [
+          {
+            title: "El README que lo vende en 30 segundos",
+            text: "Tu README abre con: qué es (una frase), un GIF o captura, y —lo más importante— el enlace a la DEMO desplegada. Luego: el stack, cómo arrancarlo en local, y una sección 'Decisiones de diseño' donde explicas el porqué de lo importante (BigDecimal, idempotencia, aislamiento por usuario, Flyway). Un recruiter técnico lee esa sección y sabe que entiendes lo que hiciste.",
+            why: "La sección 'Decisiones de diseño' es lo que distingue un repo de portfolio de un tutorial copiado. Demuestra criterio, que es justo lo que no se ve en el código pero sí se contrata.",
+          },
+          {
+            title: "Tu historia, en una frase",
+            text: "Lo que dices cuando te preguntan por el proyecto: 'Construí Bank Insights, un microservicio que ingiere movimientos bancarios y genera informes. Manejo el dinero con BigDecimal y NUMERIC para no perder un céntimo, la ingesta es idempotente para que un reintento no duplique movimientos, cada usuario accede solo a sus cuentas, el esquema va versionado con Flyway, y lo desplegué en la nube con Postgres gestionado y secretos externalizados. Está funcionando en esta URL.'",
+          },
+          {
+            title: "Las preguntas de banca que vas a saber responder",
+            text: "¿Por qué BigDecimal y no double para el dinero? ¿Cómo garantizas que un movimiento no entre dos veces? ¿Cómo evitas que un usuario vea la cuenta de otro (IDOR)? ¿Por qué el esquema con Flyway y no ddl-auto? ¿Dónde agregas los totales y por qué? ¿Cómo desplegaste y dónde guardas los secretos? Cada una tiene detrás una lección que HICISTE, no que leíste.",
+            why: "En banca/fintech estas preguntas caen casi seguro. Responderlas señalando tu propio código ('lo resolví así, por esto') es la diferencia entre sonar teórico y sonar como alguien que ya lo ha hecho.",
+          },
+          {
+            title: "Sé honesto con los límites (eso también impresiona)",
+            text: "Un buen ingeniero conoce lo que NO hizo y por qué. Aquí: la categorización es por reglas simples (bastaría para una demo; en real habría catálogos y quizá ML), la caché es en memoria (con varias instancias iría a Redis), y no hay conexión real a un banco (los movimientos se importan por API, que es justo cómo funciona un agregador tipo PSD2). Decir esto demuestra que ves el mapa completo, no solo tu trozo.",
+            why: "Reconocer limitaciones con criterio genera MÁS confianza que fingir que el proyecto es perfecto. Un entrevistador senior valora que sepas dónde están los bordes.",
+          },
+          {
+            title: "Checklist final del proyecto",
+            text: "¿El dinero es BigDecimal/NUMERIC en todo el flujo? ¿La ingesta es idempotente (probada con un test)? ¿Un usuario solo accede a sus cuentas (probado)? ¿El esquema va con Flyway? ¿Los insights se agregan en la BD? ¿Hay índice, paginación y caché? ¿Errores en ProblemDetail sin filtrar internals? ¿Está DESPLEGADO con secretos externalizados y health check? Si todo está en verde, tienes un proyecto de banca que defiende tu candidatura.",
+          },
+        ],
+        checkpoint: {
+          text: "Tienes un repo con README que enlaza a una demo desplegada, una sección de decisiones de diseño, y sabes defender de memoria cada elección de arquitectura Y sus límites. Ese proyecto, más este discurso, es exactamente lo que tu senior te dijo que construyeras para presentarte a banca junior.",
+        },
+        goal: "Un proyecto de portfolio desplegado y un discurso de entrevista de banca sólido",
+        recruiter: "Presentar Bank Insights: qué construiste, qué decisiones tomaste y qué límites tiene",
+      },
+    ],
+    quiz: [
+      {
+        q: "¿Por qué el importe de una transacción se guarda con BigDecimal y NUMERIC, y nunca con double/float?",
+        options: [
+          "Porque BigDecimal es más rápido",
+          "Porque double/float no representan los decimales de forma exacta y acumulan errores de céntimos",
+          "Porque JPA no soporta double",
+          "Es indiferente, cualquiera vale",
+        ],
+        answer: 1,
+        explain:
+          "double y float son binarios: 0.1 + 0.2 da 0.30000000000000004. En banca ese error es inaceptable. BigDecimal (columna NUMERIC) guarda el valor exacto con escala y redondeo controlados.",
+      },
+      {
+        q: "Un cliente reintenta un import por un fallo de red. ¿Qué hace que no se dupliquen los movimientos?",
+        options: [
+          "Nada, se aceptan los duplicados",
+          "Idempotencia: un externalId único por movimiento + una restricción UNIQUE en la BD",
+          "Un try/catch genérico",
+          "Guardarlo todo en memoria",
+        ],
+        answer: 1,
+        explain:
+          "Cada movimiento trae un externalId; el UNIQUE(account_id, external_id) hace imposible insertar el mismo dos veces, incluso bajo concurrencia. Reintentar es seguro.",
+      },
+      {
+        q: "Los endpoints son /api/accounts/{accountId}/... ¿Cómo evitas que un usuario acceda a la cuenta de otro?",
+        options: [
+          "Confiando en el accountId de la URL",
+          "Comprobando que la cuenta pertenece al usuario del token (getOwned); si no, 404",
+          "Poniendo el accountId en el body",
+          "No hace falta si hay login",
+        ],
+        answer: 1,
+        explain:
+          "Es el ataque IDOR. El usuario se saca del JWT, no de la URL, y se verifica la propiedad del recurso. Si no es suyo, 404 (ni siquiera se confirma que existe).",
+      },
+      {
+        q: "Para calcular el gasto por categoría de un año de movimientos, ¿qué haces?",
+        options: [
+          "findAll() y sumar en Java con un bucle",
+          "Que la BD agregue con SUM + GROUP BY y devolver una proyección",
+          "Traer todo al frontend y sumar allí",
+          "Guardar el total en una variable global",
+        ],
+        answer: 1,
+        explain:
+          "Agregar en la base de datos (GROUP BY) y recoger el resultado en una proyección evita mover miles de filas a memoria. Es la diferencia de rendimiento entre juguete y servicio real.",
+      },
+      {
+        q: "¿Qué convierte tu proyecto de GitHub en algo que un recruiter puede probar?",
+        options: [
+          "Un README muy largo",
+          "Desplegarlo en una PaaS con Postgres gestionado y secretos por variables de entorno: una URL pública funcionando",
+          "Muchos commits",
+          "Tener el 100% de cobertura",
+        ],
+        answer: 1,
+        explain:
+          "Empaquetas en una imagen Docker y despliegas en una plataforma con BD gestionada; la config sensible va por secretos (12-factor) y Flyway crea el esquema al arrancar. El resultado es una demo que se abre en el navegador.",
+      },
+    ],
+  },
+  {
+    module: 10,
+    title: "Docker a fondo · referencia, conceptos y comandos",
+    guided: true,
+    project: {
+      name: "Tu manual de Docker",
+      desc: "Una sección de consulta, no un proyecto: aquí vives Docker de verdad. Qué es y qué NO es un contenedor, cómo se construyen las imágenes por capas (y por qué el orden del Dockerfile decide si tu build tarda 10 segundos o 5 minutos), volúmenes, redes, compose, y una chuleta de comandos que vas a usar toda tu carrera. Vuelve aquí siempre que dudes: está pensado para releerse.",
+      stack: "Docker · Dockerfile multi-stage · docker compose · volúmenes · redes · registry",
+    },
+    architecture: {
+      label: "Mapa mental · las piezas de Docker y cómo encajan",
+      tree: `DOCKERFILE  (la receta)
+     │  docker build
+     ▼
+  IMAGEN  (plantilla inmutable, hecha de CAPAS cacheables)
+     │  docker run
+     ▼
+ CONTENEDOR  (la instancia en marcha; efímera)
+     │
+     ├── VOLUMEN   -> datos que SOBREVIVEN al contenedor (Postgres)
+     ├── RED       -> los contenedores se llaman por NOMBRE (app -> db)
+     └── PUERTOS   -> "8080:8080" publica hacia tu máquina
+
+  COMPOSE  (compose.yml)  = orquesta varios contenedores a la vez
+  REGISTRY (Docker Hub)   = donde se publican y descargan las imágenes`,
+      notes: [
+        { path: "Dockerfile → imagen", desc: "Se construye UNA vez ('docker build'). Cada instrucción es una capa cacheada: el orden importa muchísimo." },
+        { path: "imagen → contenedor", desc: "De una imagen arrancas los contenedores que quieras ('docker run'). Imagen = clase, contenedor = instancia." },
+        { path: "volumen", desc: "Lo único que persiste. Sin él, borrar el contenedor de Postgres borra la base de datos entera." },
+        { path: "red", desc: "Dentro de la red, 'db' es un nombre DNS válido. Dentro de un contenedor, 'localhost' es ese contenedor, no tu PC." },
+        { path: "compose.yml", desc: "Levanta app + BD + lo que haga falta con un solo comando. Es lo que hace tu repo clonable y ejecutable por cualquiera." },
+      ],
+      rationale:
+        "Casi todos los problemas con Docker vienen de confundir estas cinco piezas: creer que el contenedor guarda datos (no: volumen), que 'localhost' apunta a tu máquina (no: al propio contenedor), o que el orden del Dockerfile da igual (no: define la caché). Si tienes claro este mapa, Docker deja de ser magia y pasa a ser una herramienta predecible. Y es la base del despliegue: lo que subes a producción es exactamente una imagen.",
+    },
+    lessons: [
+      {
+        id: 201,
+        title: "Qué es Docker y qué problema resuelve de verdad",
+        build:
+          "La base conceptual: por qué existen los contenedores, en qué se diferencian de una máquina virtual, y la distinción que hay que tener grabada — imagen vs contenedor. Sin esto, todo lo demás son comandos memorizados.",
+        steps: [
+          {
+            title: "El problema: 'en mi máquina funciona'",
+            conceptId: "docker",
+            text: "Tu app necesita Java 21, Postgres 16 y ciertas variables. Tu compañero tiene Java 17, tu servidor Java 11, y nada cuadra. Docker resuelve esto empaquetando la app JUNTO con todo lo que necesita para ejecutarse. Si funciona en el contenedor, funciona en cualquier máquina que tenga Docker: tu portátil, el de tu compañero o un servidor en la nube.",
+            why: "Este es el valor real, y es la respuesta que se espera en una entrevista: Docker no es 'una VM ligera', es reproducibilidad. El mismo artefacto corre igual en todos lados.",
+          },
+          {
+            title: "Contenedor vs máquina virtual",
+            conceptId: "docker-vs-vm",
+            text: "La diferencia técnica clave: una VM lleva un sistema operativo entero con su kernel (pesa gigas, arranca en minutos); un contenedor comparte el kernel del anfitrión y solo empaqueta tu app (pesa megas, arranca en segundos).",
+            code: {
+              lang: "text",
+              content: `MÁQUINA VIRTUAL                    CONTENEDOR
+┌───────────────────┐              ┌───────────────────┐
+│  Tu app           │              │  Tu app           │
+│  Librerías        │              │  Librerías        │
+│  SO completo      │  <- pesado   └───────────────────┘
+│  (kernel propio)  │              ┌───────────────────┐
+├───────────────────┤              │  Docker Engine    │
+│    Hipervisor     │              ├───────────────────┤
+├───────────────────┤              │  Kernel del       │ <- COMPARTIDO
+│  Kernel anfitrión │              │  anfitrión        │
+└───────────────────┘              └───────────────────┘
+   GB · minutos                        MB · segundos`,
+            },
+          },
+          {
+            title: "Imagen vs contenedor (la confusión nº 1)",
+            conceptId: "docker-image-container",
+            text: "La IMAGEN es la plantilla inmutable (se construye una vez). El CONTENEDOR es una instancia en ejecución de esa imagen; puedes arrancar varios de la misma imagen, y cada uno es independiente. Si ya entendiste clases y objetos en el Módulo 0, ya lo tienes: imagen = clase, contenedor = objeto.",
+            why: "Casi todas las dudas de principiante se disuelven con esto: 'modifiqué algo dentro del contenedor y al recrearlo se perdió' — normal, los cambios de un contenedor no vuelven a la imagen. Para cambiar la imagen, se cambia el Dockerfile y se reconstruye.",
+          },
+          {
+            title: "De dónde salen las imágenes: el registry",
+            conceptId: "docker-registry",
+            text: "Las imágenes se publican y descargan de un registry (Docker Hub, GitHub Container Registry). 'postgres:16' significa imagen 'postgres', tag (versión) '16'. Y la regla que separa a un profesional: NUNCA uses 'latest' en producción — fija la versión, o tu build deja de ser reproducible.",
+            why: "Usar ':latest' es como no tener package-lock.json: hoy funciona, mañana el mismo Dockerfile baja otra versión y se rompe sin que hayas tocado nada. Es un error clásico que se ve en revisiones de código.",
+          },
+        ],
+        checkpoint: {
+          text: "Sabrías explicar sin leer: ¿qué problema resuelve Docker? ¿en qué se diferencia un contenedor de una VM? ¿qué es una imagen y qué un contenedor? ¿por qué no se usa el tag 'latest' en producción? Con eso ya no estás memorizando comandos: entiendes el modelo.",
+        },
+        goal: "Entender el modelo mental de Docker antes que los comandos",
+        recruiter: "Diferencia entre contenedor y VM, y entre imagen y contenedor",
+        isNew: true,
+      },
+      {
+        id: 202,
+        title: "Comandos esenciales (la chuleta que vas a usar siempre)",
+        build:
+          "Los comandos del día a día, agrupados por lo que quieres HACER, no por orden alfabético. Esta lección está pensada para volver a ella: es tu chuleta de consulta.",
+        steps: [
+          {
+            title: "Ver qué está pasando",
+            text: "Lo primero siempre es mirar. Antes de tocar nada, comprueba qué contenedores hay, cuáles están vivos y qué están diciendo en sus logs.",
+            code: {
+              lang: "bash",
+              content: `docker ps                 # contenedores EN MARCHA
+docker ps -a              # todos, incluidos los parados (útil para ver por qué murió)
+docker images             # imágenes que tienes descargadas/construidas
+docker logs <nombre>      # los logs de un contenedor
+docker logs -f <nombre>   # seguirlos en vivo (-f = follow, como tail -f)
+docker stats              # CPU/RAM que consume cada contenedor`,
+            },
+            why: "'docker ps -a' es tu mejor amigo cuando algo 'no arranca': si el contenedor aparece como Exited, sus logs te dicen exactamente por qué murió.",
+          },
+          {
+            title: "Arrancar y parar contenedores",
+            text: "El ciclo de vida básico. Fíjate en los flags de 'run': son los que más vas a repetir.",
+            code: {
+              lang: "bash",
+              content: `# arrancar Postgres para desarrollar (caso realísimo)
+docker run --name mi-postgres \\
+  -e POSTGRES_PASSWORD=postgres \\
+  -e POSTGRES_DB=taskapi \\
+  -p 5432:5432 \\
+  -v pgdata:/var/lib/postgresql/data \\
+  -d postgres:16
+
+#   --name  nombre para referirte a él
+#   -e      variable de entorno
+#   -p      puerto_de_tu_PC:puerto_del_contenedor
+#   -v      volumen (para que los datos no se pierdan)
+#   -d      "detached": en segundo plano
+
+docker stop mi-postgres      # parar (se puede volver a arrancar)
+docker start mi-postgres     # arrancar de nuevo
+docker rm mi-postgres        # eliminar el contenedor (los datos siguen en el volumen)`,
+            },
+          },
+          {
+            title: "Entrar dentro de un contenedor (depurar)",
+            text: "Cuando algo no cuadra, entras al contenedor y miras desde dentro: es un sistema de archivos normal. Aquí es donde se resuelven la mayoría de misterios.",
+            code: {
+              lang: "bash",
+              content: `# abrir una shell dentro del contenedor
+docker exec -it mi-postgres bash
+
+# entrar directo a psql (sin pasar por bash)
+docker exec -it mi-postgres psql -U postgres -d taskapi
+
+#   exec = ejecuta un comando en un contenedor YA en marcha
+#   -it  = interactivo + terminal (para poder teclear)`,
+            },
+            why: "Poder entrar al contenedor cambia Docker de 'caja negra' a 'otra máquina a la que me conecto'. Es la habilidad que más rápido te desatasca.",
+          },
+          {
+            title: "Construir tu propia imagen",
+            text: "Cuando ya tienes un Dockerfile (siguiente lección), estos son los comandos para construir y ejecutar tu app.",
+            code: {
+              lang: "bash",
+              content: `docker build -t mi-app:1.0 .     # construye la imagen; el "." es el contexto
+docker run -p 8080:8080 mi-app:1.0
+
+#   -t   tag/nombre de la imagen
+#   .    la carpeta que se envía a Docker (donde está el Dockerfile)`,
+            },
+          },
+          {
+            title: "Limpiar (cuando el disco se llena)",
+            text: "Docker acumula imágenes y volúmenes viejos y come disco sin avisar. Estos comandos lo limpian, pero cuidado con el último.",
+            code: {
+              lang: "bash",
+              content: `docker system df           # ¿cuánto espacio ocupa Docker?
+docker container prune     # borra contenedores parados
+docker image prune         # borra imágenes huérfanas (sin tag)
+
+docker system prune -a     # ⚠️ limpieza AGRESIVA: borra todo lo no usado
+# ⚠️ NUNCA uses "--volumes" a la ligera: eso BORRA TUS BASES DE DATOS locales`,
+            },
+            why: "El aviso es en serio: 'docker system prune -a --volumes' es el comando con el que la gente borra sin querer la BD de desarrollo. Si no estás seguro, no lo ejecutes.",
+          },
+        ],
+        checkpoint: {
+          text: "Levantas un Postgres con 'docker run', compruebas con 'docker ps' que está vivo, miras sus logs, entras con 'docker exec -it ... psql' y haces una consulta. Lo paras y lo vuelves a arrancar sin perder datos. Ya te mueves con soltura.",
+        },
+        goal: "Manejarte con Docker en el día a día sin buscar cada comando",
+        isNew: true,
+      },
+      {
+        id: 203,
+        title: "El Dockerfile a fondo (y por qué el orden lo es todo)",
+        build:
+          "Escribes el Dockerfile de una app Spring Boot entendiendo cada instrucción, y aprendes lo que casi nadie explica: cómo funciona la caché de capas y por qué el ORDEN de las líneas decide si tu build tarda segundos o minutos.",
+        steps: [
+          {
+            title: "Las instrucciones, una por una",
+            conceptId: "dockerfile",
+            text: "Un Dockerfile es una receta. Estas son las instrucciones que realmente vas a usar; ninguna es decorativa.",
+            code: {
+              lang: "dockerfile",
+              content: `FROM eclipse-temurin:21-jre   # imagen base de la que partes
+WORKDIR /app                  # carpeta de trabajo dentro del contenedor
+COPY target/app.jar app.jar   # copia de TU máquina -> al contenedor
+RUN echo "se ejecuta al CONSTRUIR la imagen"
+EXPOSE 8080                   # documenta el puerto (no lo publica)
+ENV JAVA_OPTS=""              # variable de entorno
+ENTRYPOINT ["java","-jar","app.jar"]   # se ejecuta al ARRANCAR el contenedor`,
+            },
+            why: "La confusión típica: RUN se ejecuta UNA vez, al construir la imagen (instalar cosas, compilar). ENTRYPOINT/CMD se ejecutan CADA vez que arranca un contenedor. Y EXPOSE solo documenta: quien publica el puerto de verdad es '-p' o el compose.",
+          },
+          {
+            title: "Capas y caché: la regla de oro",
+            conceptId: "docker-layers",
+            text: "Cada instrucción crea una CAPA que Docker cachea. Al reconstruir, reutiliza las capas anteriores al primer cambio y rehace todo lo que viene después. De ahí la regla: primero lo que cambia poco, al final lo que cambia mucho (tu código).",
+            code: {
+              lang: "dockerfile",
+              content: `# ❌ MAL: cualquier cambio en el código vuelve a bajar TODAS las dependencias
+COPY . .
+RUN ./mvnw package
+
+# ✅ BIEN: las dependencias se cachean aparte del código
+COPY pom.xml .
+RUN ./mvnw dependency:go-offline    # <- esta capa se reutiliza casi siempre
+COPY src ./src                      # <- lo único que cambia a diario
+RUN ./mvnw package -DskipTests`,
+            },
+            why: "Con la versión correcta, cambiar una clase reconstruye en segundos porque Maven no vuelve a descargar internet. Con la incorrecta, cada build son minutos. Es la optimización de Dockerfile que más se nota y la que preguntan en entrevistas.",
+          },
+          {
+            title: "Multi-stage: compilar en una etapa, ejecutar en otra",
+            text: "No quieres que tu imagen final lleve Maven, el JDK y el código fuente: solo necesita el .jar y un runtime de Java. El multi-stage compila en una etapa y copia SOLO el resultado a una imagen limpia y ligera.",
+            file: "Dockerfile",
+            code: {
+              lang: "dockerfile",
+              content: `# ---------- etapa 1: BUILD (tiene JDK + Maven) ----------
+FROM eclipse-temurin:21-jdk AS build
+WORKDIR /app
+COPY pom.xml .
+RUN ./mvnw dependency:go-offline      # capa cacheada
+COPY src ./src
+RUN ./mvnw clean package -DskipTests
+
+# ---------- etapa 2: RUNTIME (solo JRE) ----------
+FROM eclipse-temurin:21-jre
+WORKDIR /app
+COPY --from=build /app/target/*.jar app.jar   # <- solo el .jar cruza
+EXPOSE 8080
+ENTRYPOINT ["java","-jar","app.jar"]`,
+            },
+            why: "Resultado: la imagen final baja de ~600 MB a ~200 MB, arranca antes y tiene MENOS superficie de ataque (sin compilador ni código fuente dentro). Es seguridad y rendimiento en la misma decisión.",
+          },
+          {
+            title: ".dockerignore (el olvidado que te ralentiza)",
+            text: "El '.' de 'docker build .' envía TODA esa carpeta a Docker. Sin .dockerignore, estás mandando target/, .git/ y node_modules: build lento y capas enormes. Es el gemelo del .gitignore.",
+            file: ".dockerignore",
+            code: {
+              lang: "text",
+              content: `target/
+.git/
+.idea/
+*.md
+node_modules/`,
+            },
+          },
+        ],
+        checkpoint: {
+          text: "Construyes tu app con 'docker build -t mi-app:1.0 .'. Cambias una línea de código y reconstruyes: ves en la salida 'CACHED' en las capas de dependencias y el build termina en segundos. Compruebas con 'docker images' que la imagen final pesa mucho menos que si usaras el JDK completo.",
+        },
+        goal: "Escribir Dockerfiles rápidos, pequeños y seguros (no copiados)",
+        recruiter: "Qué es un build multi-stage y cómo aprovechas la caché de capas",
+        isNew: true,
+      },
+      {
+        id: 204,
+        title: "Datos y redes: volúmenes, puertos y el mito de localhost",
+        build:
+          "Las dos cosas que más quebraderos de cabeza dan: dónde van los datos (para no perder la base de datos) y cómo se hablan los contenedores entre sí (para que tu app encuentre a Postgres).",
+        steps: [
+          {
+            title: "El contenedor es efímero: los datos van en un volumen",
+            conceptId: "docker-volume",
+            text: "Si borras el contenedor de Postgres, se va la base de datos entera. Un volumen vive fuera del contenedor y sobrevive a borrados y actualizaciones. Regla: todo lo que tenga estado va en volumen; tu app debe ser sin estado.",
+            code: {
+              lang: "bash",
+              content: `# -v <nombre_volumen>:<ruta_dentro_del_contenedor>
+docker run -v pgdata:/var/lib/postgresql/data -d postgres:16
+
+docker volume ls              # ver volúmenes
+docker volume inspect pgdata  # dónde vive de verdad
+
+# borras el contenedor... y los datos SIGUEN ahí:
+docker rm -f mi-postgres
+docker run --name mi-postgres -v pgdata:/var/lib/postgresql/data -d postgres:16`,
+            },
+            why: "Que tu APP sea sin estado es justo lo que permite escalarla (levantar 5 copias) y lo que exige el 12-factor del Módulo 7. El estado se concentra en la BD, que sí persiste.",
+          },
+          {
+            title: "Puertos: qué significa realmente 8080:8080",
+            text: "'-p 5432:5432' NO es una configuración mágica: el número de la IZQUIERDA es el puerto de TU máquina y el de la DERECHA el del contenedor. Solo hace falta publicar puertos si TÚ quieres entrar desde fuera.",
+            code: {
+              lang: "text",
+              content: `-p 5432:5432    tu PC:5432  ->  contenedor:5432   (lo normal)
+-p 5433:5432    tu PC:5433  ->  contenedor:5432
+                (útil si ya tienes un Postgres instalado ocupando el 5432)`,
+            },
+          },
+          {
+            title: "El mito de localhost (el error nº1 de todos)",
+            conceptId: "docker-network",
+            text: "Dentro de un contenedor, 'localhost' es ESE contenedor, no tu máquina ni el contenedor de al lado. Por eso tu app dentro de Docker no encuentra Postgres en localhost:5432. En una red de Docker, los contenedores se llaman por su NOMBRE DE SERVICIO.",
+            code: {
+              lang: "yaml",
+              content: `# ❌ desde la app DENTRO de un contenedor:
+url: jdbc:postgresql://localhost:5432/taskapi   # busca en sí mismo -> falla
+
+# ✅ usa el nombre del servicio (la red de Docker lo resuelve por DNS):
+url: jdbc:postgresql://db:5432/taskapi`,
+            },
+            why: "Este único concepto explica el 90% de los '¿por qué no conecta con la base de datos?'. Cuando corres la app en tu PC (fuera de Docker) sí es localhost; cuando corre DENTRO, es el nombre del servicio.",
+          },
+        ],
+        checkpoint: {
+          text: "Borras el contenedor de Postgres a propósito, lo recreas apuntando al mismo volumen y tus tablas siguen ahí. Entiendes por qué tu app usa 'db' y no 'localhost' cuando corre dentro de Docker. Estos dos aprendizajes te ahorrarán horas.",
+        },
+        goal: "No perder datos nunca y saber por qué (no) conectan tus contenedores",
+        recruiter: "Por qué un contenedor es efímero y cómo se comunican entre ellos",
+        isNew: true,
+      },
+      {
+        id: 205,
+        title: "docker compose: levantar todo el proyecto con un comando",
+        build:
+          "Juntas app + base de datos en un solo archivo para que cualquiera (tú en otro portátil, un compañero, un recruiter) clone el repo y lo levante entero con un comando, sin instalar Java ni Postgres.",
+        steps: [
+          {
+            title: "El archivo compose.yml, explicado línea a línea",
+            conceptId: "docker-compose",
+            text: "Describes los servicios (contenedores), cómo se configuran y cómo dependen entre sí. Docker crea la red automáticamente, así que 'db' ya es un nombre válido para tu app.",
+            file: "compose.yml",
+            code: {
+              lang: "yaml",
+              content: `services:
+  db:                              # <- este nombre es el HOST para la app
+    image: postgres:16             # versión fija, no 'latest'
+    environment:
+      POSTGRES_DB: taskapi
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"                # para que TÚ entres con DBeaver
+    volumes:
+      - pgdata:/var/lib/postgresql/data    # los datos persisten
+    healthcheck:                   # "¿está la BD LISTA de verdad?"
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 5
+
+  app:
+    build: .                       # construye con tu Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/taskapi   # 'db', NO localhost
+    depends_on:
+      db:
+        condition: service_healthy # espera a que la BD esté lista
+
+volumes:
+  pgdata:`,
+            },
+            why: "Ese healthcheck + condition: service_healthy resuelve un fallo clásico: 'depends_on' a secas solo espera a que el contenedor ARRANQUE, no a que Postgres acepte conexiones. Sin esto, tu app arranca antes que la BD y muere en el primer intento.",
+          },
+          {
+            title: "Los comandos de compose",
+            text: "Con estos cuatro te mueves. Ojo especialmente al último, que es donde la gente borra su base de datos sin querer.",
+            code: {
+              lang: "bash",
+              content: `docker compose up -d        # levanta todo en segundo plano
+docker compose up --build   # reconstruye la imagen y levanta (tras cambiar código)
+docker compose logs -f app  # seguir los logs de un servicio
+docker compose ps           # estado de los servicios
+docker compose down         # para y elimina los contenedores (el volumen SOBREVIVE)
+
+docker compose down -v      # ⚠️ elimina TAMBIÉN los volúmenes = adiós base de datos`,
+            },
+          },
+          {
+            title: "Por qué esto multiplica el valor de tu portfolio",
+            text: "Un repo con compose.yml se levanta con 'docker compose up' y funciona. Sin él, quien quiera probar tu proyecto tiene que instalar Java, Maven, Postgres, crear la BD y configurar credenciales — y probablemente lo abandone. Añádelo a TODOS tus proyectos del bootcamp, y documenta ese comando en el README.",
+            why: "Es la diferencia entre 'tengo un proyecto en GitHub' y 'tengo un proyecto que cualquiera puede ejecutar en 30 segundos'. Baja a cero la fricción para quien te evalúa.",
+          },
+        ],
+        checkpoint: {
+          text: "Con 'docker compose up -d' levantas app + Postgres. La app conecta con la BD usando el host 'db'. Haces 'docker compose down' y luego 'up' otra vez: tus datos siguen. Tu proyecto ya se ejecuta en cualquier máquina con un solo comando.",
+        },
+        goal: "Un proyecto que cualquiera levanta con un comando",
+        recruiter: "Cómo se levanta tu proyecto: 'docker compose up' y listo",
+      },
+      {
+        id: 206,
+        title: "Buenas prácticas, errores típicos y cómo depurar",
+        build:
+          "El cierre práctico: la lista de errores con los que todo el mundo tropieza (y cómo salir), más las prácticas que separan un Dockerfile de tutorial de uno de producción. Guarda esta lección como referencia.",
+        steps: [
+          {
+            title: "Los 6 errores clásicos (y su solución)",
+            text: "Si algo falla, revisa esta lista antes de nada: casi seguro es uno de estos.",
+            code: {
+              lang: "text",
+              content: `1. "No conecta con la BD"
+   -> usas localhost dentro del contenedor. Usa el nombre del servicio (db).
+
+2. "Perdí todos los datos"
+   -> el contenedor no tenía volumen, o ejecutaste 'compose down -v'.
+
+3. "El build tarda muchísimo"
+   -> copias el código antes de las dependencias, o te falta .dockerignore.
+
+4. "Cambié el código y no se refleja"
+   -> la imagen es inmutable: hay que reconstruir ('compose up --build').
+
+5. "Port is already allocated"
+   -> ya tienes algo usando ese puerto. Cambia el de la izquierda: -p 5433:5432.
+
+6. "Funcionaba y hoy se rompió sin tocar nada"
+   -> usaste el tag ':latest'. Fija la versión (postgres:16).`,
+            },
+          },
+          {
+            title: "Cómo depurar cuando 'no arranca'",
+            text: "Un método fijo, en este orden. No adivines: mira.",
+            code: {
+              lang: "bash",
+              content: `docker compose ps          # 1. ¿está vivo o Exited?
+docker compose logs app    # 2. ¿qué dijo antes de morir? (casi siempre está aquí)
+docker exec -it app sh     # 3. entra y mira desde dentro
+env | grep DB              # 4. ¿le llegaron bien las variables?`,
+            },
+            why: "El 90% de las veces la respuesta está en el paso 2. El error de arranque de Spring Boot (una URL mal, una tabla que no existe) sale entero en los logs.",
+          },
+          {
+            title: "Prácticas de producción",
+            text: "Lo que se espera de una imagen seria, y que ya has ido aplicando: multi-stage para que sea pequeña, versiones fijas para que sea reproducible, y —esta es nueva— no ejecutar como root.",
+            code: {
+              lang: "dockerfile",
+              content: `FROM eclipse-temurin:21-jre
+WORKDIR /app
+COPY --from=build /app/target/*.jar app.jar
+
+# no ejecutar como root: si alguien escapa del proceso, no es administrador
+RUN useradd -r -u 1001 appuser
+USER appuser
+
+ENTRYPOINT ["java","-jar","app.jar"]`,
+            },
+            why: "Por defecto un contenedor corre como root, y eso amplifica cualquier vulnerabilidad. Añadir un usuario sin privilegios son dos líneas y es de lo primero que mira una auditoría de seguridad.",
+          },
+          {
+            title: "Nunca metas secretos en la imagen",
+            conceptId: "config-externalized",
+            text: "Una contraseña escrita en el Dockerfile queda DENTRO de la imagen y en su historial de capas: cualquiera que la descargue puede extraerla. Los secretos se pasan siempre en tiempo de EJECUCIÓN, por variables de entorno o por el gestor de secretos de la plataforma.",
+            why: "Es exactamente lo mismo que viste en el Módulo 7 y aplicaste al desplegar Bank Insights: la imagen es pública e inmutable; la configuración sensible es del ENTORNO, no del artefacto.",
+          },
+          {
+            title: "De aquí al despliegue real",
+            text: "Ya tienes el círculo completo: una imagen bien construida es literalmente lo que subes a producción. Construyes, la publicas en un registry con su tag, y la plataforma (o Kubernetes) la descarga y la ejecuta pasándole las variables de entorno. El Módulo 9 lo hace de punta a punta con Bank Insights.",
+          },
+        ],
+        checkpoint: {
+          text: "Sabes diagnosticar un contenedor caído siguiendo los 4 pasos, reconoces los 6 errores clásicos al instante, y tu Dockerfile es multi-stage, con versiones fijas, usuario no-root y sin un solo secreto dentro. Eso ya no es 'saber Docker de tutorial'.",
+        },
+        goal: "Depurar con método y escribir imágenes de calidad de producción",
+        recruiter: "Buenas prácticas de Docker: imagen mínima, usuario no-root, versiones fijas y secretos fuera",
+        isNew: true,
+      },
+    ],
+    quiz: [
+      {
+        q: "Dentro de un contenedor, tu app no conecta a la BD usando localhost:5432. ¿Por qué?",
+        options: [
+          "Porque falta abrir el firewall",
+          "Porque 'localhost' es el propio contenedor: hay que usar el nombre del servicio (db)",
+          "Porque Postgres no funciona en Docker",
+          "Porque falta el tag latest",
+        ],
+        answer: 1,
+        explain:
+          "Cada contenedor tiene su propia red interna: localhost apunta a sí mismo. En la red de Docker los contenedores se localizan por su nombre de servicio, que actúa como DNS.",
+      },
+      {
+        q: "¿Por qué en un Dockerfile de Java se copia el pom.xml y se bajan dependencias ANTES de copiar src/?",
+        options: [
+          "Por orden estético",
+          "Por la caché de capas: si solo cambia el código, no se vuelven a descargar las dependencias",
+          "Porque Maven lo exige",
+          "Para que la imagen sea más segura",
+        ],
+        answer: 1,
+        explain:
+          "Cada instrucción es una capa cacheada. Poniendo primero lo que cambia poco (dependencias) y al final lo que cambia mucho (tu código), el rebuild pasa de minutos a segundos.",
+      },
+      {
+        q: "Borras el contenedor de Postgres y pierdes toda la base de datos. ¿Qué faltaba?",
+        options: [
+          "Un backup manual",
+          "Un volumen: el sistema de archivos del contenedor es efímero y muere con él",
+          "Publicar el puerto",
+          "Usar una imagen más grande",
+        ],
+        answer: 1,
+        explain:
+          "El contenedor es efímero. Todo lo que tenga estado (bases de datos, archivos subidos) debe ir en un volumen, que vive fuera del contenedor y le sobrevive.",
+      },
+      {
+        q: "¿Qué aporta un build multi-stage en una app Spring Boot?",
+        options: [
+          "Que la app corra más rápido en runtime",
+          "Compilar en una etapa con JDK/Maven y copiar solo el .jar a una imagen con JRE: mucho más pequeña y segura",
+          "Permite usar varios lenguajes",
+          "Evita tener que usar volúmenes",
+        ],
+        answer: 1,
+        explain:
+          "La imagen final no lleva Maven, JDK ni código fuente: solo el .jar y el runtime. Menos peso, arranque más rápido y menos superficie de ataque.",
+      },
+      {
+        q: "¿Por qué no se usa el tag ':latest' en producción?",
+        options: [
+          "Porque es de pago",
+          "Porque apunta a algo distinto según cuándo lo descargues: el build deja de ser reproducible",
+          "Porque es más lento",
+          "Porque no funciona con compose",
+        ],
+        answer: 1,
+        explain:
+          "Con ':latest' el mismo Dockerfile puede traer hoy una versión y mañana otra, rompiendo tu app sin que hayas tocado el código. Se fijan versiones explícitas (postgres:16).",
+      },
+    ],
+  },
 ];
 
 export const TOTAL_LESSONS = plan.reduce((acc, m) => acc + m.lessons.length, 0);
@@ -4681,6 +6216,30 @@ export const finalExam: QuizItem[] = [
     answer: 1,
     explain: "Saga coordina transacciones locales por eventos con compensaciones; Outbox garantiza que el evento se publique aunque el servicio se caiga (consistencia eventual).",
   },
+  {
+    q: "Trabajas en un servicio de banca. ¿Con qué tipo manejas los importes de dinero?",
+    options: [
+      "double, es más simple",
+      "BigDecimal (y columna NUMERIC): representación exacta, sin errores de céntimos",
+      "float, ocupa menos",
+      "String, para no perder decimales",
+    ],
+    answer: 1,
+    explain:
+      "double/float son binarios y no representan 0.10 de forma exacta: acumulan errores inaceptables en dinero. BigDecimal + NUMERIC guardan el valor exacto con escala y redondeo controlados.",
+  },
+  {
+    q: "Un POST de importación puede reintentarse tras un fallo de red. ¿Cómo evitas duplicar datos?",
+    options: [
+      "No se puede evitar en un POST",
+      "Idempotencia: identificador único del origen + restricción UNIQUE en la BD",
+      "Guardando en memoria en vez de en BD",
+      "Con un simple try/catch",
+    ],
+    answer: 1,
+    explain:
+      "Haces el POST idempotente: cada elemento trae un id único del origen y un UNIQUE en la BD impide insertarlo dos veces, incluso con peticiones concurrentes. Reintentar pasa a ser seguro.",
+  },
 ];
 
 export const finalProjects = [
@@ -4690,4 +6249,5 @@ export const finalProjects = [
   { emoji: "🏆", name: "Marketplace tipo Uber/Airbnb", desc: "WOW project" },
   { emoji: "🚀", name: "E-commerce desplegable", desc: "Flyway, observabilidad, 12-factor" },
   { emoji: "🧩", name: "E-commerce en servicios", desc: "Bounded contexts, eventos, resiliencia" },
+  { emoji: "🏦", name: "Bank Insights (desplegado)", desc: "Microservicio de banca real: dinero exacto, idempotencia, seguro, con URL pública" },
 ];
